@@ -166,6 +166,21 @@ class HomePageState extends ConsumerState<HomePage> {
     } catch (_) {}
   }
 
+  /// ほかの画面から「横のブラウザでこのページを開いて」と頼まれた (外部のシミュレーターなど): ブラウザを表示する
+  void _showBrowserForRequest() {
+    setState(() {
+      landscapeDashboard = true;
+      sidePanel = SidePanel.browser;
+      _browserCreated = true;
+      _browserSuspended = false;
+    });
+    _updateBrowserCloser();
+    try {
+      localStorage.setBool("landscapeDashboard", landscapeDashboard);
+      localStorage.setString("landscapeSidePanel", sidePanel.name);
+    } catch (_) {}
+  }
+
   /// 縦画面: 上のダッシュボード欄をブラウザ ⇔ ダッシュボードで切り替える
   void _togglePortraitBrowser() {
     HapticFeedback.mediumImpact();
@@ -393,6 +408,9 @@ class HomePageState extends ConsumerState<HomePage> {
     final settings = ref.watch(settingsProvider);
     final miniGame = ref.watch(miniGameProvider);
     // 「動作の重さ」用: 漫画のブラウザを表示している間の描き直しを数える
+    ref.listen<String?>(sideBrowserRequestProvider, (_, url) {
+      if (url != null) _showBrowserForRequest();
+    });
     PerfMonitor.instance.browserShown =
         sidePanel == SidePanel.browser && !_browserSuspended && settings.showDashboardInHome;
 

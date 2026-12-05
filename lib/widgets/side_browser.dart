@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:developer';
 
 import 'package:conning_tower/main.dart';
+import 'package:conning_tower/models/feature/kancolle/deck_builder.dart';
 import 'package:conning_tower/models/feature/kancolle/repair_timer.dart';
 import 'package:conning_tower/models/perf_monitor.dart';
 import 'package:conning_tower/widgets/mini_game.dart';
@@ -22,6 +23,9 @@ class SideBrowserNav {
 }
 
 final sideBrowserNavProvider = StateProvider<SideBrowserNav>((ref) => const SideBrowserNav());
+
+/// 横のブラウザで開いてほしいページ (外部のシミュレーターなど)。入れると、ホーム画面がブラウザを表示し、ブラウザが読み込んで空に戻す
+final sideBrowserRequestProvider = StateProvider<String?>((ref) => null);
 
 /// ブラウザを置いておくか。作ってあるか表示中で、アプリが裏に回っていないとき
 bool showSideBrowser({required bool created, required bool showing, required bool suspended}) =>
@@ -79,8 +83,11 @@ class SideBrowser extends ConsumerStatefulWidget {
     return homeUrl;
   }
 
+  /// 次に開くときのために覚えるページか (外部のシミュレーターは覚えない。漫画のページに戻れるように)
+  static bool shouldSaveUrl(String url) => url.startsWith('https://') && !url.startsWith(kKcWebUrl);
+
   static void saveLastUrl(String url) {
-    if (!url.startsWith('https://')) return;
+    if (!shouldSaveUrl(url)) return;
     try {
       localStorage.setString(_lastUrlKey, url);
     } catch (_) {}
@@ -127,7 +134,12 @@ class _SideBrowserState extends ConsumerState<SideBrowser> {
   void initState() {
     super.initState();
     _navController; // 閉じるとき (dispose) には ref を使えないので先に取っておく
+    // 開いてほしいページがあればそれ、なければ前回のページ
+    _initialUrl = ref.read(sideBrowserRequestProvider) ?? SideBrowser.initialUrl();
   }
+
+  /// 最初に読み込むページ
+  late final String _initialUrl;
 
   @override
   void dispose() {
@@ -137,8 +149,21 @@ class _SideBrowserState extends ConsumerState<SideBrowser> {
     super.dispose();
   }
 
+  void _clearRequest() {
+    Future.microtask(() {
+      if (mounted) ref.read(sideBrowserRequestProvider.notifier).state = null;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    // 開いているときに、ほかの画面から「このページを開いて」と頼まれた
+    ref.listen<String?>(sideBrowserRequestProvider, (_, url) {
+      final controller = _controller;
+      if (url == null || controller == null) return;
+      controller.loadUrl(urlRequest: URLRequest(url: WebUri(url)));
+      _clearRequest();
+    });
     // ゲームを小さくするボタンは縦画面だけ (横画面は境目のつまみで幅を変えられる)
     final portrait = MediaQuery.of(context).orientation == Orientation.portrait;
     final miniGame = ref.watch(miniGameProvider);
@@ -149,7 +174,7 @@ class _SideBrowserState extends ConsumerState<SideBrowser> {
       content: Stack(
         children: [
           InAppWebView(
-            initialUrlRequest: URLRequest(url: WebUri(SideBrowser.initialUrl())),
+            initialUrlRequest: URLRequest(url: WebUri(_initialUrl)),
             initialSettings: InAppWebViewSettings(
               javaScriptEnabled: true,
               userAgent: SideBrowser.mobileUserAgent,
@@ -163,6 +188,10 @@ class _SideBrowserState extends ConsumerState<SideBrowser> {
             onWebViewCreated: (controller) {
               _controller = controller;
               _publishNav();
+              // 作っている間に頼まれたページがあれば開く。最初の読み込みで使った分も含めて空に戻す
+              final pending = ref.read(sideBrowserRequestProvider);
+              if (pending != null && pending != _initialUrl) controller.loadUrl(urlRequest: URLRequest(url: WebUri(pending)));
+              _clearRequest();
             },
             onProgressChanged: (controller, progress) {
               PerfMonitor.instance.countBrowserEvent('progress');

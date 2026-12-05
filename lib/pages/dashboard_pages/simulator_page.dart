@@ -1,3 +1,12 @@
+import 'dart:convert';
+
+import 'package:conning_tower/models/feature/kancolle/air/air_base_store.dart';
+import 'package:conning_tower/models/feature/kancolle/deck_builder.dart';
+import 'package:conning_tower/providers/kancolle_data_provider.dart';
+import 'package:conning_tower/utils/toast.dart';
+import 'package:conning_tower/widgets/side_browser.dart';
+import 'package:flutter/services.dart';
+import 'package:pointer_interceptor/pointer_interceptor.dart';
 import 'package:conning_tower/providers/dashboard_tab_provider.dart';
 import 'package:conning_tower/main.dart';
 import 'package:conning_tower/models/feature/kancolle/compass/compass_log.dart';
@@ -48,24 +57,34 @@ class _SimulatorPageState extends ConsumerState<SimulatorPage> with AutomaticKee
             child: Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: CupertinoSlidingSegmentedControl<int>(
-                      groupValue: _mode,
-                      children: {
-                        0: Text(repairText('羅針盤', 'Compass')),
-                        1: Text(repairText('制空権', 'Air power')),
-                        2: Text(repairText('ダメージ', 'Damage')),
-                      },
-                      onValueChanged: (v) {
-                        if (v == null) return;
-                        setState(() => _mode = v);
-                        try {
-                          localStorage.setInt(_modeKey, v);
-                        } catch (_) {}
-                      },
-                    ),
+                  padding: const EdgeInsets.fromLTRB(12, 8, 4, 0),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: CupertinoSlidingSegmentedControl<int>(
+                          groupValue: _mode,
+                          children: {
+                            0: Text(repairText('羅針盤', 'Compass')),
+                            1: Text(repairText('制空権', 'Air power')),
+                            2: Text(repairText('ダメージ', 'Damage')),
+                          },
+                          onValueChanged: (v) {
+                            if (v == null) return;
+                            setState(() => _mode = v);
+                            try {
+                              localStorage.setInt(_modeKey, v);
+                            } catch (_) {}
+                          },
+                        ),
+                      ),
+                      CupertinoButton(
+                        key: const ValueKey('simExport'),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        minSize: 32,
+                        onPressed: _export,
+                        child: const Icon(CupertinoIcons.square_arrow_up, size: 22),
+                      ),
+                    ],
                   ),
                 ),
                 Expanded(
@@ -81,6 +100,61 @@ class _SimulatorPageState extends ConsumerState<SimulatorPage> with AutomaticKee
         ),
       ),
     );
+  }
+
+  /// 今の編成 (第1〜第4艦隊と、選んでいる海域の基地航空隊) をデッキビルダー形式にする。ゲームのデータがまだなければ null
+  Map<String, dynamic>? _deck() {
+    final data = ref.read(kancolleDataProvider);
+    if (data.squads.every((s) => s.ships.isEmpty)) return null;
+    final area = compassMapOf(ref.read(simStageProvider).mapId)?.area;
+    return deckBuilderOf(
+      hqLevel: data.seaForceBase.admiral.level,
+      fleets: [for (final s in data.squads) (name: s.name, ships: s.ships)],
+      combinedType: data.fleet.combined,
+      bases: area == null ? const [] : airBaseStore.basesIn(area),
+      equipment: data.fleet.equipment,
+    );
+  }
+
+  /// 外部のシミュレーターで使う: 制空権シミュレータを横のブラウザで開くか、デッキビルダー形式をコピーする
+  Future<void> _export() async {
+    final deck = _deck();
+    if (deck == null) {
+      Toast.showWarning(title: repairText('ゲームを起動すると使えます', 'Start the game first'));
+      return;
+    }
+    final choice = await showCupertinoModalPopup<int>(
+      context: context,
+      builder: (sheetContext) => PointerInterceptor(
+        child: CupertinoActionSheet(
+          title: Text(repairText('今の編成を外部のシミュレーターで使う', 'Use your fleet in other simulators')),
+          message: Text(repairText('第1〜第4艦隊と、選んでいる海域の基地航空隊を送ります',
+              'Sends fleets 1-4 and the land bases of the selected area')),
+          actions: [
+            CupertinoActionSheetAction(
+              onPressed: () => Navigator.of(sheetContext).pop(0),
+              child: Text(repairText('制空権シミュレータで開く (横のブラウザ)', 'Open in the air power simulator (side browser)')),
+            ),
+            CupertinoActionSheetAction(
+              onPressed: () => Navigator.of(sheetContext).pop(1),
+              child: Text(repairText('デッキビルダー形式をコピー', 'Copy as DeckBuilder')),
+            ),
+          ],
+          cancelButton: CupertinoActionSheetAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.of(sheetContext).pop(),
+            child: Text(repairText('キャンセル', 'Cancel')),
+          ),
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == 0) {
+      ref.read(sideBrowserRequestProvider.notifier).state = kcWebUrlOf(deck);
+    } else {
+      await Clipboard.setData(ClipboardData(text: jsonEncode(deck)));
+      Toast.showSuccess(title: repairText('コピーしました', 'Copied'));
+    }
   }
 
   @override
