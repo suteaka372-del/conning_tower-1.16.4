@@ -89,7 +89,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('2-5 沖ノ島沖'), findsOneWidget);
     expect(find.text('索敵スコア (分岐点係数1)'), findsOneWidget);
-    expect(localStorage.getInt('compass_map'), 25);
+    expect(localStorage.getInt('sim_map'), 25); // 海域は3つのシミュで共通
 
     // ゲージが3つある 7-5 はゲージを選べる
     await tester.tap(find.text('7-x'));
@@ -101,7 +101,7 @@ void main() {
     await tester.tap(find.text('第3ゲージ T'));
     await tester.pumpAndSettle();
     expect(find.text('ボス (Tマス) に着く確率'), findsOneWidget);
-    expect(localStorage.getInt('compass_phase'), 2);
+    expect(localStorage.getInt('sim_phase'), 2);
     expect(tester.takeException(), isNull);
   });
 }

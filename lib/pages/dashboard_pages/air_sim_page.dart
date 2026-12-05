@@ -10,6 +10,7 @@ import 'package:conning_tower/providers/air_data_provider.dart';
 import 'package:conning_tower/utils/memo.dart';
 import 'package:conning_tower/widgets/kancolle_quest_detail_page.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:conning_tower/providers/sim_stage_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// 試行回数
@@ -48,8 +49,6 @@ class AirView extends ConsumerStatefulWidget {
 }
 
 class _AirViewState extends ConsumerState<AirView> {
-  static const _mapKey = 'air_map';
-  static const _phaseKey = 'air_phase';
   static const _fleetKey = 'air_fleet';
   static const _formationKey = 'air_formation';
   static const _routeKey = 'air_route';
@@ -88,17 +87,17 @@ class _AirViewState extends ConsumerState<AirView> {
   @override
   void initState() {
     super.initState();
-    int? map, phase, fleet, formation;
+    int? fleet, formation;
     bool? route;
     try {
-      map = localStorage.getInt(_mapKey);
-      phase = localStorage.getInt(_phaseKey);
       fleet = localStorage.getInt(_fleetKey);
       formation = localStorage.getInt(_formationKey);
       route = localStorage.getBool(_routeKey);
     } catch (_) {}
-    _mapId = compassMapOf(map ?? 0)?.mapId ?? kCompassMaps.first.mapId;
-    _phase = phase ?? 0;
+    // 海域は3つのシミュで共通
+    final stage = ref.read(simStageProvider);
+    _mapId = stage.mapId;
+    _phase = stage.phase;
     _fleetIndex = fleet ?? 0;
     _formation = _formations.contains(formation) ? formation! : 1;
     _route = route ?? false;
@@ -135,9 +134,8 @@ class _AirViewState extends ConsumerState<AirView> {
       if (formation != null) _formation = formation;
       if (route != null) _route = route;
     });
+    ref.read(simStageProvider.notifier).select(_mapId, _phase);
     try {
-      localStorage.setInt(_mapKey, _mapId);
-      localStorage.setInt(_phaseKey, _phase);
       localStorage.setInt(_fleetKey, _fleetIndex);
       localStorage.setInt(_formationKey, _formation);
       localStorage.setBool(_routeKey, _route);
@@ -147,6 +145,10 @@ class _AirViewState extends ConsumerState<AirView> {
 
   @override
   Widget build(BuildContext context) {
+    // ほかのシミュで海域を変えたら合わせる
+    ref.listen<SimStage>(simStageProvider, (_, next) {
+      if (next.mapId != _mapId || next.phase != _phase) _select(mapId: next.mapId, phase: next.phase);
+    });
     return ListenableBuilder(
       listenable: Listenable.merge([AirDataLoader.revision, airBaseStore.revision]),
       builder: (context, _) => _build(context),

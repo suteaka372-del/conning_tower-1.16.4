@@ -9,6 +9,7 @@ import 'package:conning_tower/providers/air_data_provider.dart';
 import 'package:conning_tower/utils/memo.dart';
 import 'package:conning_tower/widgets/kancolle_quest_detail_page.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:conning_tower/providers/sim_stage_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 const _kFormations = {1: '単縦陣', 2: '複縦陣', 3: '輪形陣', 4: '梯形陣', 5: '単横陣'};
@@ -85,18 +86,18 @@ class _DamageViewState extends ConsumerState<DamageView> {
   @override
   void initState() {
     super.initState();
-    int? map, phase, fleet, formation, engagement;
+    int? fleet, formation, engagement;
     double? ammo;
     try {
-      map = localStorage.getInt('${_prefix}map');
-      phase = localStorage.getInt('${_prefix}phase');
       fleet = localStorage.getInt('${_prefix}fleet');
       formation = localStorage.getInt('${_prefix}formation');
       engagement = localStorage.getInt('${_prefix}engagement');
       ammo = localStorage.getDouble('${_prefix}ammo');
     } catch (_) {}
-    _mapId = compassMapOf(map ?? 0)?.mapId ?? kCompassMaps.first.mapId;
-    _phase = phase ?? 0;
+    // 海域は3つのシミュで共通
+    final stage = ref.read(simStageProvider);
+    _mapId = stage.mapId;
+    _phase = stage.phase;
     _fleetIndex = fleet ?? 0;
     _formation = _kFormations.containsKey(formation) ? formation! : 1;
     _engagement = DamageEngagement.values[(engagement ?? 0).clamp(0, DamageEngagement.values.length - 1)];
@@ -142,9 +143,8 @@ class _DamageViewState extends ConsumerState<DamageView> {
       if (engagement != null) _engagement = engagement;
       if (ammo != null) _ammo = ammo;
     });
+    ref.read(simStageProvider.notifier).select(_mapId, _phase);
     try {
-      localStorage.setInt('${_prefix}map', _mapId);
-      localStorage.setInt('${_prefix}phase', _phase);
       localStorage.setInt('${_prefix}fleet', _fleetIndex);
       localStorage.setInt('${_prefix}formation', _formation);
       localStorage.setInt('${_prefix}engagement', _engagement.index);
@@ -173,6 +173,10 @@ class _DamageViewState extends ConsumerState<DamageView> {
 
   @override
   Widget build(BuildContext context) {
+    // ほかのシミュで海域を変えたら合わせる
+    ref.listen<SimStage>(simStageProvider, (_, next) {
+      if (next.mapId != _mapId || next.phase != _phase) _select(mapId: next.mapId, phase: next.phase);
+    });
     return ValueListenableBuilder<int>(
       valueListenable: AirDataLoader.revision,
       builder: (context, _, __) => _build(context),

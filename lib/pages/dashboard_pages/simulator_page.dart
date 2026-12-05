@@ -6,6 +6,7 @@ import 'package:conning_tower/models/feature/kancolle/expedition_check.dart';
 import 'package:conning_tower/models/feature/kancolle/repair_timer.dart';
 import 'package:conning_tower/pages/dashboard_pages/air_sim_page.dart';
 import 'package:conning_tower/pages/dashboard_pages/damage_sim_page.dart';
+import 'package:conning_tower/providers/sim_stage_provider.dart';
 import 'package:conning_tower/widgets/components/edge_insets_constants.dart';
 import 'package:conning_tower/widgets/kancolle_quest_detail_page.dart';
 import 'package:flutter/cupertino.dart';
@@ -112,9 +113,7 @@ class CompassView extends ConsumerStatefulWidget {
 }
 
 class _CompassViewState extends ConsumerState<CompassView> {
-  static const _mapKey = 'compass_map';
   static const _fleetKey = 'compass_fleet';
-  static const _phaseKey = 'compass_phase';
 
   late int _mapId;
   late int _fleetIndex;
@@ -125,17 +124,15 @@ class _CompassViewState extends ConsumerState<CompassView> {
   @override
   void initState() {
     super.initState();
-    int? savedMap;
     int? savedFleet;
-    int? savedPhase;
     try {
-      savedMap = localStorage.getInt(_mapKey);
       savedFleet = localStorage.getInt(_fleetKey);
-      savedPhase = localStorage.getInt(_phaseKey);
     } catch (_) {}
-    _mapId = compassMapOf(savedMap ?? 0)?.mapId ?? kCompassMaps.first.mapId;
+    // 海域は3つのシミュで共通
+    final stage = ref.read(simStageProvider);
+    _mapId = stage.mapId;
+    _phase = stage.phase;
     _fleetIndex = savedFleet ?? 0;
-    _phase = savedPhase ?? 0;
   }
 
   void _select({int? mapId, int? fleetIndex, int? phase}) {
@@ -147,15 +144,18 @@ class _CompassViewState extends ConsumerState<CompassView> {
       if (fleetIndex != null) _fleetIndex = fleetIndex;
       if (phase != null) _phase = phase;
     });
+    ref.read(simStageProvider.notifier).select(_mapId, _phase);
     try {
-      localStorage.setInt(_mapKey, _mapId);
       localStorage.setInt(_fleetKey, _fleetIndex);
-      localStorage.setInt(_phaseKey, _phase);
     } catch (_) {}
   }
 
   @override
   Widget build(BuildContext context) {
+    // ほかのシミュで海域を変えたら合わせる
+    ref.listen<SimStage>(simStageProvider, (_, next) {
+      if (next.mapId != _mapId || next.phase != _phase) _select(mapId: next.mapId, phase: next.phase);
+    });
     final data = watchKancolleData(ref, context);
     final phases = compassMapsOf(_mapId);
     final phase = _phase.clamp(0, phases.length - 1);
