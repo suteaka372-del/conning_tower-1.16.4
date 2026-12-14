@@ -1,5 +1,6 @@
 import 'package:conning_tower/generated/l10n.dart';
 import 'package:conning_tower/models/feature/kancolle/repair_timer.dart';
+import 'package:conning_tower/pages/dashboard_pages/equipment_page.dart';
 import 'package:conning_tower/pages/dashboard_pages/development_page.dart';
 import 'package:conning_tower/pages/dashboard_pages/simulator_page.dart';
 import 'package:conning_tower/pages/dashboard_pages/battle_info_page.dart';
@@ -70,6 +71,7 @@ class Dashboard extends ConsumerStatefulWidget {
           S.current.KCDashboardBattleReport,
           S.current.KCDashboardQuest,
           repairText('開発', 'Develop'),
+          repairText('装備', 'Equip'),
           repairText('シミュ', 'Sim'),
           S.current.SettingsButton,
         ],
@@ -83,6 +85,7 @@ class Dashboard extends ConsumerStatefulWidget {
           const BattleInfoPage(),
           const QuestInfoPage(),
           const DevelopmentPage(),
+          const EquipmentPage(),
           const SimulatorPage(),
           const DashboardSettings(
             settingsType: SettingsType.kancolle,
@@ -100,6 +103,7 @@ class Dashboard extends ConsumerStatefulWidget {
           S.current.KCDashboardBattleReport,
           S.current.KCDashboardQuest,
           repairText('開発', 'Develop'),
+          repairText('装備', 'Equip'),
           repairText('シミュ', 'Sim'),
           S.current.SettingsButton,
         ],
@@ -113,6 +117,7 @@ class Dashboard extends ConsumerStatefulWidget {
           const BattleInfoPage(),
           const QuestInfoPage(),
           const DevelopmentPage(),
+          const EquipmentPage(),
           const SimulatorPage(),
           const DashboardSettings(
             settingsType: SettingsType.kancolle,

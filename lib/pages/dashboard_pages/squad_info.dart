@@ -9,6 +9,7 @@ import 'package:conning_tower/utils/local_navigator.dart';
 import 'package:conning_tower/widgets/components/edge_insets_constants.dart';
 import 'package:conning_tower/widgets/components/label.dart';
 import 'package:conning_tower/widgets/input_pages.dart';
+import 'package:conning_tower/pages/dashboard_pages/equipment_page.dart';
 import 'package:conning_tower/widgets/scroll_view.dart';
 import 'package:conning_tower/widgets/squads_share_button.dart';
 import 'package:flutter/cupertino.dart';
@@ -460,6 +461,8 @@ class ShipInfo extends StatelessWidget {
               shipInfo: shipInfo,
             ),
           KancolleAntiAirCutInSection(ship: ship, shipInfo: shipInfo),
+          // 装備タブの「艦→装」と同じ (この艦娘に付く装備ボーナス・隠れた補正)
+          ShipBonusTile(ship: ship),
           CupertinoListSection.insetGrouped(
             margin: tabBottomListMargin,
             children: [
