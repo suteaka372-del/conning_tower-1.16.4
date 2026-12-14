@@ -103,7 +103,8 @@ class _GearBonusBuilderState extends State<GearBonusBuilder> {
   @override
   void initState() {
     super.initState();
-    if (GearBonusLoader.data == null || GearBonusLoader.data!.bundled) GearBonusLoader.load();
+    // 新しければ何もしない (1日たっていたら KC3Kai から取り直す)。画面を作っている最中に知らせないよう、作り終えてから
+    WidgetsBinding.instance.addPostFrameCallback((_) => GearBonusLoader.load());
   }
 
   @override

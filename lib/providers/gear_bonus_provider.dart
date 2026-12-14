@@ -150,6 +150,7 @@ class GearBonusLoader {
   @visibleForTesting
   static void setForTest(GearBonusData? value) {
     data = value;
+    checkedAt = DateTime.now();
     revision.value++;
   }
 }
