@@ -4,6 +4,7 @@ import 'dart:developer';
 import 'dart:io';
 
 import 'package:conning_tower/models/perf_monitor.dart';
+import 'package:conning_tower/models/feature/kancolle/gear_bonus/gear_bonus_context.dart';
 
 import 'package:conning_tower/generated/l10n.dart';
 import 'package:conning_tower/main.dart';
@@ -374,6 +375,8 @@ class KancolleData {
       };
       dataInfo.shipTypeList = model.apiData.apiMstStype;
       dataInfo.initShipUpgradeMap();
+      // 装備ボーナスの「元の艦」を求めるのに使う (改装が一周する艦のため)
+      shipUpgradeOriginals = parseShipUpgradeOriginals(model.apiData.apiMstShipupgrade);
       dataInfo.equipmentTypeNameMap = { for (var item in model.apiData.apiMstSlotitemEquiptype!) item.apiId : item.apiName };
 
       cacheData(source, path, data);

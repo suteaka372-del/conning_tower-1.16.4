@@ -1,0 +1,7 @@
+name: KC3改 (KC3Kai)
+description: 装備ボーナス・改修による効果・隠れた補正 (フィット) の表と計算方法を使っています (装備タブ)
+version: master
+author: KC3改 (dragonjet ほか)
+homepage: https://github.com/KC3Kai/KC3Kai
+license: Copyright (c) 2015-2026 dragonjet - MIT License
+used: true

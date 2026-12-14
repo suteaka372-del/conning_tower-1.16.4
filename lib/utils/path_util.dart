@@ -18,6 +18,7 @@ class PathUtil {
   late String localEoQuestsMetadataPath;
   late String localDevStatsPath;
   late String localAirAbyssalPath;
+  late String localGearBonusPath;
   late String localAirCompsDir;
 
   late String localL10nSlotItemPath;
@@ -48,6 +49,7 @@ class PathUtil {
     localEoQuestsMetadataPath = p.join(providersDir, "quest_tracker", "eo_quests_metadata.json");
     localDevStatsPath = p.join(providersDir, "dev_stats", "latest.json");
     localAirAbyssalPath = p.join(providersDir, "air_sim", "abyssal.json");
+    localGearBonusPath = p.join(providersDir, "gear_bonus", "kc3.json");
     localAirCompsDir = p.join(providersDir, "air_sim", "enemy_comps");
 
     final tasksDir = p.join(providersDir, "task");
