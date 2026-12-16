@@ -119,39 +119,6 @@ class _EquipmentHomeState extends State<_EquipmentHome> {
   }
 }
 
-/// 種類の絞り込み (横に並ぶボタン)
-class _TypeChips extends StatelessWidget {
-  const _TypeChips({required this.types, required this.selected, required this.onSelect});
-
-  final Map<int, String> types;
-  final int? selected;
-  final ValueChanged<int?> onSelect;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget chip(String label, bool on, VoidCallback tap) => Padding(
-          padding: const EdgeInsets.only(right: 6),
-          child: CupertinoButton(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            minSize: 28,
-            color: on ? CupertinoColors.activeBlue : CupertinoColors.tertiarySystemFill,
-            borderRadius: BorderRadius.circular(14),
-            onPressed: tap,
-            child: Text(label,
-                style: TextStyle(fontSize: 13, color: on ? CupertinoColors.white : CupertinoColors.label.resolveFrom(context))),
-          ),
-        );
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
-      child: Row(children: [
-        chip(repairText('すべて', 'All'), selected == null, () => onSelect(null)),
-        for (final e in types.entries) chip(e.value, selected == e.key, () => onSelect(e.key)),
-      ]),
-    );
-  }
-}
-
 /// 検索の欄
 class _Search extends StatelessWidget {
   const _Search({required this.onChanged, this.placeholder});
@@ -201,7 +168,7 @@ class _OwnedEquipmentViewState extends ConsumerState<OwnedEquipmentView> {
     return Column(
       children: [
         _Search(onChanged: (v) => setState(() => _query = v)),
-        _TypeChips(types: types, selected: _type, onSelect: (v) => setState(() => _type = v)),
+        FilterChips<int>(options: types, selected: _type, onSelect: (v) => setState(() => _type = v)),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
           child: Align(
@@ -288,7 +255,7 @@ class _GearToShipViewState extends ConsumerState<GearToShipView> {
             ),
           ),
           _Search(onChanged: (v) => setState(() => _query = v)),
-          _TypeChips(types: types, selected: _type, onSelect: (v) => setState(() => _type = v)),
+          FilterChips<int>(options: types, selected: _type, onSelect: (v) => setState(() => _type = v)),
           Expanded(
             child: CupertinoScrollbar(
               child: ListView.builder(

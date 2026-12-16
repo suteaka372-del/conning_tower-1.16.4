@@ -124,6 +124,42 @@ GearBonusContext? gearBonusContextOf(KancolleData data, GearBonusData? bonus) {
 TextStyle secondaryTextStyle(BuildContext context) =>
     TextStyle(fontSize: 12, color: CupertinoColors.secondaryLabel.resolveFrom(context));
 
+/// 絞り込みのボタン (横に並ぶ。先頭は「すべて」)
+class FilterChips<T> extends StatelessWidget {
+  const FilterChips({super.key, required this.options, required this.selected, required this.onSelect});
+
+  /// 値 → ボタンの文字
+  final Map<T, String> options;
+
+  /// 選んでいる値 (null = すべて)
+  final T? selected;
+  final ValueChanged<T?> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget chip(String label, bool on, VoidCallback tap) => Padding(
+          padding: const EdgeInsets.only(right: 6),
+          child: CupertinoButton(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            minSize: 28,
+            color: on ? CupertinoColors.activeBlue : CupertinoColors.tertiarySystemFill,
+            borderRadius: BorderRadius.circular(14),
+            onPressed: tap,
+            child: Text(label,
+                style: TextStyle(fontSize: 13, color: on ? CupertinoColors.white : CupertinoColors.label.resolveFrom(context))),
+          ),
+        );
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+      child: Row(children: [
+        chip(repairText('すべて', 'All'), selected == null, () => onSelect(null)),
+        for (final e in options.entries) chip(e.value, selected == e.key, () => onSelect(e.key)),
+      ]),
+    );
+  }
+}
+
 /// 検索の文字に合うか (大文字・小文字、ひらがな・カタカナを区別しない)
 bool matchesSearch(String name, String query) {
   final q = _fold(query.trim());

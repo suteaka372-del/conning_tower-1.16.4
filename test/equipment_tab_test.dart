@@ -115,10 +115,11 @@ void main() {
                     _item(266, '12.7cm連装砲C型改二', [1, 1, 1, 1, 0], houg: 3),
                     _item(28, '22号対水上電探', [5, 8, 12, 11, 0], saku: 5, houm: 2),
                     _item(119, '15.2cm連装砲', [1, 2, 2, 4, 0], houg: 4),
+                    _item(33, '改良型艦本式タービン', [6, 14, 17, 19, 0]),
                   ])
                     i.apiId: i,
                 },
-                equipmentTypeNameMap: {1: '小口径主砲', 2: '中口径主砲', 12: '小型電探'},
+                equipmentTypeNameMap: {1: '小口径主砲', 2: '中口径主砲', 12: '小型電探', 17: '機関部強化'},
               ),
               battleInfo: BattleInfo(),
             )),
@@ -171,6 +172,56 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('時雨改二 に付くボーナス'), findsOneWidget);
     expect(find.text('★0 を2つ'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('ship to gear: the second row filters by equipment type', (tester) async {
+    await pump(tester, const EquipmentPage());
+    await tester.tap(find.text('艦→装'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(CupertinoButton, '時雨改二'));
+    await tester.pumpAndSettle();
+    Finder chip(String label) => find.widgetWithText(CupertinoButton, label);
+    bool isOn(Finder f) => tester.widget<CupertinoButton>(f).color == CupertinoColors.activeBlue;
+    const gun = '12.7cm連装砲C型改二';
+    const turbine = '改良型艦本式タービン';
+
+    // ボーナスの付く装備の種類だけが並ぶ (15.2cm連装砲は付かないので、中口径主砲はない)
+    expect(chip('すべて'), findsNWidgets(2));
+    expect(chip('小口径主砲'), findsOneWidget);
+    expect(chip('機関部強化'), findsOneWidget);
+    expect(chip('中口径主砲'), findsNothing);
+    expect(find.text('ボーナスが付く装備 (2)'), findsOneWidget);
+
+    // 種類で絞る
+    await tester.tap(chip('小口径主砲'));
+    await tester.pumpAndSettle();
+    expect(isOn(chip('小口径主砲')), isTrue);
+    expect(find.text('ボーナスが付く装備 (1)'), findsOneWidget);
+    expect(find.text(gun), findsOneWidget);
+    expect(find.text(turbine), findsNothing);
+
+    // 能力値と両方で絞る。種類の選択は残る
+    await tester.tap(chip('火力'));
+    await tester.pumpAndSettle();
+    expect(isOn(chip('火力')), isTrue);
+    expect(isOn(chip('小口径主砲')), isTrue);
+    expect(chip('機関部強化'), findsNothing);
+    expect(find.text(gun), findsOneWidget);
+
+    // 選んでいた種類がない能力値にすると「すべて」に戻る。あとで能力値を戻しても、勝手に絞られない
+    await tester.ensureVisible(chip('速力'));
+    await tester.pumpAndSettle();
+    await tester.tap(chip('速力'));
+    await tester.pumpAndSettle();
+    expect(chip('小口径主砲'), findsNothing);
+    expect(isOn(chip('すべて').at(1)), isTrue);
+    expect(find.text(turbine), findsOneWidget);
+    await tester.ensureVisible(chip('すべて').first);
+    await tester.pumpAndSettle();
+    await tester.tap(chip('すべて').first);
+    await tester.pumpAndSettle();
+    expect(find.text('ボーナスが付く装備 (2)'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

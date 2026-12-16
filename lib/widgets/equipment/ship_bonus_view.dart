@@ -75,6 +75,9 @@ class _ShipBonusListState extends ConsumerState<ShipBonusList> {
   /// 絞り込む能力値 (null = すべて)
   String? _stat;
 
+  /// 絞り込む装備の種類 (null = すべて)
+  int? _type;
+
   static const _stats = ['houg', 'raig', 'tyku', 'tais', 'houk', 'houm', 'saku', 'souk', 'soku'];
 
   @override
@@ -93,7 +96,16 @@ class _ShipBonusListState extends ConsumerState<ShipBonusList> {
       final ship = widget.ownedShip;
       final level = ship?.level ?? 1;
       final rows = shipGearBonusRows(ctx, widget.shipMasterId);
-      final shown = [for (final r in rows) if (_stat == null || r.hasStat(_stat!)) r];
+      final byStat = [for (final r in rows) if (_stat == null || r.hasStat(_stat!)) r];
+      // 装備の種類のボタンは、選んでいる能力値のボーナスが付く装備の分だけ並べる
+      final typeNames = data.dataInfo.equipmentTypeNameMap ?? const <int, String>{};
+      int typeOf(ShipGearBonusRow r) => ctx.gearMasters[r.gearId]!.type2;
+      final types = <int, String>{
+        for (final t in {for (final r in byStat) typeOf(r)}.toList()..sort()) t: typeNames[t] ?? '$t',
+      };
+      // 能力値を変えて、選んでいた種類の装備がなくなったら「すべて」に戻す
+      final type = types.containsKey(_type) ? _type : null;
+      final shown = [for (final r in byStat) if (type == null || typeOf(r) == type) r];
       final fit = ctx.fitShip(widget.shipMasterId, level: level);
       final fitNotes = fit == null ? const <FitNote>[] : fitNotesForShip(fit, ctx.bonus.gunfit);
       final current = ship == null
@@ -118,16 +130,16 @@ class _ShipBonusListState extends ConsumerState<ShipBonusList> {
                 ),
               ],
             ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-            child: Row(
-              children: [
-                _chip(repairText('すべて', 'All'), _stat == null, () => setState(() => _stat = null)),
-                for (final s in _stats) _chip(kBonusStatNames[s]!, _stat == s, () => setState(() => _stat = s)),
-              ],
-            ),
+          FilterChips<String>(
+            options: {for (final s in _stats) s: kBonusStatNames[s]!},
+            selected: _stat,
+            onSelect: (v) => setState(() {
+              _stat = v;
+              _type = type;
+            }),
           ),
+          if (types.isNotEmpty)
+            FilterChips<int>(options: types, selected: type, onSelect: (v) => setState(() => _type = v)),
           QuestDetailSection(
             title: repairText('ボーナスが付く装備 (${shown.length})', 'Equipment with bonus (${shown.length})'),
             footer: repairText('右は★0で1つ積んだとき (★10で違えば →★10)。行をタップすると詳しく出ます。',
@@ -184,19 +196,6 @@ class _ShipBonusListState extends ConsumerState<ShipBonusList> {
     if (names.length <= 3) return names.join('・');
     return '${names.take(3).join('・')} ${repairText('など${names.length}種', '+${names.length - 3}')}';
   }
-
-  Widget _chip(String label, bool selected, VoidCallback onTap) => Padding(
-        padding: const EdgeInsets.only(right: 6),
-        child: CupertinoButton(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          minSize: 28,
-          color: selected ? CupertinoColors.activeBlue : CupertinoColors.tertiarySystemFill,
-          borderRadius: BorderRadius.circular(14),
-          onPressed: onTap,
-          child: Text(label,
-              style: TextStyle(fontSize: 13, color: selected ? CupertinoColors.white : CupertinoColors.label.resolveFrom(context))),
-        ),
-      );
 }
 
 /// 艦娘の詳細画面から開く「この艦娘に付く装備ボーナス」
