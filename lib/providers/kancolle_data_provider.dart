@@ -8,6 +8,7 @@ import 'package:conning_tower/models/feature/kancolle/operation_queue.dart';
 import 'package:conning_tower/models/feature/kancolle/sea_force_base.dart';
 import 'package:conning_tower/models/feature/kancolle/squad.dart';
 import 'package:conning_tower/providers/eo_quest_tracker_provider.dart';
+import 'package:conning_tower/providers/kc3_quest_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timezone/timezone.dart' as tz;
 
@@ -67,12 +68,17 @@ final kancolleDataProvider = StateProvider<KancolleData>((ref) {
   data.loadCachedData();
 
   // ElectronicObserver EN の任務トラッカー: 読み込めたら任務の進捗を新しい定義に合わせ、画面を更新する
-  EoQuestTrackerLoader.onUpdated = () {
+  // KC3改 の任務データ (ほかにない新しい任務の説明と推定) も同じ
+  void reloadQuests() {
     final current = ref.controller.state;
     current.questProgress.reloadDefinitions();
     ref.controller.state = current.copyWith();
-  };
+  }
+
+  EoQuestTrackerLoader.onUpdated = reloadQuests;
+  Kc3QuestLoader.onUpdated = reloadQuests;
   EoQuestTrackerLoader.load();
+  Kc3QuestLoader.load();
 
   return data;
 });

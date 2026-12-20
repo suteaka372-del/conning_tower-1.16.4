@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:conning_tower/main.dart';
 import 'package:conning_tower/models/feature/kancolle/quest_tree.dart';
 import 'package:conning_tower/providers/kancolle_data_provider.dart';
+import 'package:conning_tower/providers/kc3_quest_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
@@ -14,6 +15,9 @@ final questTreeProvider =
 class QuestTreeNotifier extends AsyncNotifier<QuestTreeData> {
   static const _maxAge = Duration(hours: 24);
   static const _timeout = Duration(seconds: 15);
+  static const _retryInterval = Duration(minutes: 5);
+
+  DateTime? _lastAttempt;
 
   File get _kcQuestsFile => File(pathUtil.localKcQuestsPath);
 
@@ -34,6 +38,13 @@ class QuestTreeNotifier extends AsyncNotifier<QuestTreeData> {
     }
   }
 
+  /// 1日たっていたら (または、読み込めていなければ) 裏で取り直す。失敗したら今のデータのまま
+  void refreshIfStale() {
+    if (state.isLoading) return;
+    if (!questDataIsStale(state.valueOrNull?.updatedAt, _lastAttempt, maxAge: _maxAge, retryInterval: _retryInterval)) return;
+    refresh().catchError((_) {});
+  }
+
   /// ネットから取り直す。失敗したら今のデータのまま例外を投げる
   Future<void> refresh() async {
     final data = await _download();
@@ -52,6 +63,7 @@ class QuestTreeNotifier extends AsyncNotifier<QuestTreeData> {
   }
 
   Future<QuestTreeData> _download() async {
+    _lastAttempt = DateTime.now();
     final kcQuests = await http.get(Uri.parse(kKcQuestsUrl)).timeout(_timeout);
     if (kcQuests.statusCode != 200) throw HttpException('kcQuests ${kcQuests.statusCode}');
     final kcQuestsText = utf8.decode(kcQuests.bodyBytes);

@@ -134,6 +134,8 @@ class _QuestInfoPageState extends ConsumerState<QuestInfoPage>
       progressText = entry.definition.weightedEqually
           ? '${(entry.percentage * 100).floor()}%'
           : entry.text;
+      // KC3改 の説明文から数えたもの (編成条件を見ていない)
+      if (entry.definition.fromKc3) progressText = '${repairText('推定', 'est.')} $progressText';
       percent = entry.percentage;
     } else {
       progressText = questProgressFlagText(quest.progressFlag, quest.state);

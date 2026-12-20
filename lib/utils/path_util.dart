@@ -16,6 +16,7 @@ class PathUtil {
   late String localKcanotifyQuestsPath;
   late String localEoQuestTrackersPath;
   late String localEoQuestsMetadataPath;
+  late String localKc3QuestsPath;
   late String localDevStatsPath;
   late String localAirAbyssalPath;
   late String localGearBonusPath;
@@ -47,6 +48,7 @@ class PathUtil {
     localKcanotifyQuestsPath = p.join(providersDir, "quest_tree", "kcanotify_quests_jp.json");
     localEoQuestTrackersPath = p.join(providersDir, "quest_tracker", "eo_quest_trackers.json");
     localEoQuestsMetadataPath = p.join(providersDir, "quest_tracker", "eo_quests_metadata.json");
+    localKc3QuestsPath = p.join(providersDir, "quest_tracker", "kc3_quests_jp.json");
     localDevStatsPath = p.join(providersDir, "dev_stats", "latest.json");
     localAirAbyssalPath = p.join(providersDir, "air_sim", "abyssal.json");
     localGearBonusPath = p.join(providersDir, "gear_bonus", "kc3.json");

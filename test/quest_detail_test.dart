@@ -8,6 +8,7 @@ import 'package:conning_tower/models/feature/kancolle/data_info.dart';
 import 'package:conning_tower/models/feature/kancolle/fleet.dart';
 import 'package:conning_tower/models/feature/kancolle/operation_queue.dart';
 import 'package:conning_tower/models/feature/kancolle/quest_assistant.dart';
+import 'package:conning_tower/models/feature/kancolle/quest_kc3.dart';
 import 'package:conning_tower/models/feature/kancolle/quest_progress.dart';
 import 'package:conning_tower/models/feature/kancolle/quest_tree.dart';
 import 'package:conning_tower/models/feature/kancolle/sea_force_base.dart';
@@ -217,6 +218,78 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('解放までに必要な任務'), findsOneWidget);
     expect(find.text('・勲章'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a quest only KC3Kai has is marked as an estimate, with its notes and rewards', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    localStorage = await SharedPreferences.getInstance();
+    await S.load(const Locale('ja'));
+    tester.view.physicalSize = const Size(393, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    applyKc3Quests(parseKc3Quests(jsonEncode({
+      '9998': {
+        'code': '2612B1',
+        'name': 'Xmasの任務',
+        'desc': '出撃せよ！',
+        'memo': '※出撃：1-2・1-3のボスマスを4回ずつA勝利以上\n※編成：萩風・陽炎・親潮から4隻+自由枠2\n[獲]二回選択報酬：\n　新型兵装資材x1\n　開発資材x15',
+      },
+    })));
+    addTearDown(() {
+      applyKc3Quests({});
+      questGameTexts.clear();
+    });
+    final tracker = QuestProgressTracker()
+      ..onQuestList([const QuestListItem(id: 9998, state: 2, type: 4, title: 'Xmasの任務', detail: '出撃せよ！')])
+      ..onMapPoint(mapId: 12, eventId: 5, isEndPoint: true, cell: 5)
+      ..onBattleResult(rank: 'A', sunkEnemyShipTypes: const []);
+
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        questTreeProvider.overrideWith(_FakeQuestTreeNotifier.new),
+        kancolleDataProvider.overrideWith((ref) => KancolleData(
+              queue: OperationQueue(map: {}),
+              squads: [],
+              seaForceBase: SeaForceBase(
+                resource: const SeaForceBaseResource(fuel: 0, ammo: 0, steel: 0, bauxite: 0, instantCreateShip: 0,
+                    instantRepairs: 0, developmentMaterials: 0, improvementMaterials: 0),
+                admiral: const Admiral(name: '', level: 1, rank: 10, maxShip: 0, maxItem: 0),
+              ),
+              fleet: Fleet(ships: [], equipment: {}),
+              ref: ref,
+              dataInfo: DataInfo(),
+              battleInfo: BattleInfo(),
+              questAssistant: QuestAssistant(ready: [
+                Quest(id: 9998, state: 2, type: 4, title: 'Xmasの任務', detail: '出撃せよ！'),
+              ], done: []),
+              questProgress: tracker,
+            )),
+      ],
+      child: MaterialApp(
+        localizationsDelegates: const [
+          S.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        supportedLocales: S.delegate.supportedLocales,
+        locale: const Locale('ja'),
+        home: const CupertinoPageScaffold(child: QuestInfoPage()),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('推定 '), findsOneWidget);
+    await tester.tap(find.text('Xmasの任務'));
+    await tester.pumpAndSettle();
+    expect(find.text('2612B1'), findsOneWidget);
+    expect(find.text('推定 1/4'), findsOneWidget);
+    expect(find.text('推定 0/4'), findsOneWidget);
+    expect(find.textContaining('※編成：萩風・陽炎・親潮から4隻'), findsOneWidget);
+    expect(find.textContaining('編成条件は確かめていない'), findsOneWidget);
+    expect(find.text('編成チェック'), findsNothing);
+    expect(find.text('・開発資材×15'), findsOneWidget);
+    expect(find.textContaining('KC3改 の任務データ'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 

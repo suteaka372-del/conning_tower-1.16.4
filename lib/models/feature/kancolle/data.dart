@@ -9,6 +9,8 @@ import 'package:conning_tower/models/feature/kancolle/gear_bonus/gear_bonus_cont
 import 'package:conning_tower/generated/l10n.dart';
 import 'package:conning_tower/main.dart';
 import 'package:conning_tower/providers/eo_quest_tracker_provider.dart';
+import 'package:conning_tower/providers/kc3_quest_provider.dart';
+import 'package:conning_tower/providers/quest_tree_provider.dart';
 import 'package:conning_tower/models/data/data_model_adapter.dart';
 import 'package:conning_tower/models/data/kcsapi/kcsapi.dart';
 import 'package:conning_tower/models/data/kcsapi/ship_data.dart';
@@ -827,6 +829,18 @@ class KancolleData {
         _ => null,
       };
 
+  /// 任務の外部データが1日以上古ければ (または、まだなければ) 裏で取り直す (アプリを開いたままでも新しい任務に追いつくように)
+  void _refreshQuestSources() {
+    EoQuestTrackerLoader.refreshIfStale();
+    Kc3QuestLoader.refreshIfStale();
+    try {
+      // まだ使っていなければ、使うときに読み込まれる
+      if (ref.exists(questTreeProvider)) ref.read(questTreeProvider.notifier).refreshIfStale();
+    } catch (e) {
+      log("refresh quest tree failed: $e");
+    }
+  }
+
   /// 任務の進捗 (x/y) を API から数える (ElectronicObserver の QuestProgressManager 相当)
   void trackQuestProgress(String path, dynamic json, Map<String, dynamic>? params) {
     try {
@@ -834,8 +848,7 @@ class KancolleData {
       final tracker = questProgress;
       switch (path) {
         case '/api_get_member/questlist':
-          // ElectronicObserver EN の任務トラッカーをまだ読み込めていなければ取り直す
-          EoQuestTrackerLoader.retryIfMissing();
+          _refreshQuestSources();
           final list = apiData is Map ? apiData['api_list'] : null;
           if (list is! List) return;
           tracker.onQuestList([
@@ -850,6 +863,8 @@ class KancolleData {
                   materials: item['api_get_material'] is List
                       ? [for (final v in item['api_get_material'] as List) _intOf(v) ?? 0]
                       : null,
+                  title: item['api_title'] is String ? item['api_title'] as String : '',
+                  detail: item['api_detail'] is String ? item['api_detail'] as String : '',
                 )
           ]);
           // 「全て」タブ = いま受けられる任務の全部 (任務ツリーの推定に使う)

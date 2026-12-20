@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:conning_tower/main.dart';
 import 'package:conning_tower/models/feature/kancolle/quest_eo_tracker.dart';
+import 'package:conning_tower/providers/kc3_quest_provider.dart';
 import 'package:http/http.dart' as http;
 
 /// ElectronicObserver EN の任務トラッカーをネットから取得して端末に保存する (1日たったら取り直す)。
@@ -41,11 +42,9 @@ class EoQuestTrackerLoader {
     return _running ??= _load(force).whenComplete(() => _running = null);
   }
 
-  /// まだ読み込めていなければ取り直す (失敗していたら [_retryInterval] おき)。任務一覧を受け取ったときに呼ぶ
-  static void retryIfMissing() {
-    if (updatedAt != null || _running != null) return;
-    final last = _lastAttempt;
-    if (last != null && DateTime.now().difference(last) < _retryInterval) return;
+  /// 1日たっていたら (または、まだなければ) 取り直す (失敗していたら [_retryInterval] おき)。任務一覧を受け取ったときに呼ぶ
+  static void refreshIfStale() {
+    if (!questDataIsStale(updatedAt, _lastAttempt, maxAge: _maxAge, retryInterval: _retryInterval)) return;
     load().catchError((_) {});
   }
 

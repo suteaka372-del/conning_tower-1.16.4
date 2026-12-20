@@ -3,6 +3,7 @@ import 'package:conning_tower/main.dart';
 import 'package:conning_tower/models/feature/kancolle/quest_tree.dart';
 import 'package:conning_tower/models/feature/kancolle/repair_timer.dart';
 import 'package:conning_tower/providers/eo_quest_tracker_provider.dart';
+import 'package:conning_tower/providers/kc3_quest_provider.dart';
 import 'package:conning_tower/providers/quest_tree_provider.dart';
 import 'package:conning_tower/widgets/kancolle_quest_detail_page.dart';
 import 'package:flutter/cupertino.dart';
@@ -127,6 +128,12 @@ class _QuestTreeNotAppearedViewState extends ConsumerState<QuestTreeNotAppearedV
     } catch (_) {
       _refreshError ??= repairText('任務トラッカーを更新できませんでした', 'Could not update quest trackers');
     }
+    // 新しい任務の説明と推定 (KC3改)
+    try {
+      await Kc3QuestLoader.load(force: true);
+    } catch (_) {
+      _refreshError ??= repairText('KC3改の任務データを更新できませんでした', 'Could not update KC3Kai quests');
+    }
     if (mounted) setState(() => _refreshing = false);
   }
 
@@ -247,6 +254,7 @@ class _QuestTreeNotAppearedViewState extends ConsumerState<QuestTreeNotAppearedV
                   '${repairText('未出現', 'Not appeared')} ${quests.length}${repairText('件', '')}'
                   '  ${repairText('データ', 'Data')} ${_dateText(data.updatedAt)}'
                   '\n${EoQuestTrackerLoader.statusText(text: repairText)}'
+                  '・${Kc3QuestLoader.statusText(text: repairText)}'
                   '${_refreshError == null ? '' : '  $_refreshError'}',
                   style: secondaryStyle,
                 ),

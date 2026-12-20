@@ -2,11 +2,13 @@ import 'package:conning_tower/providers/dashboard_tab_provider.dart';
 import 'package:conning_tower/helper.dart';
 import 'package:conning_tower/models/feature/kancolle/quest_assistant.dart';
 import 'package:conning_tower/models/feature/kancolle/quest_fleet_condition.dart';
+import 'package:conning_tower/models/feature/kancolle/quest_kc3.dart';
 import 'package:conning_tower/models/feature/kancolle/quest_progress.dart';
 import 'package:conning_tower/models/feature/kancolle/quest_tree.dart';
 import 'package:conning_tower/models/feature/kancolle/repair_timer.dart';
 import 'package:conning_tower/providers/eo_quest_tracker_provider.dart';
 import 'package:conning_tower/providers/kancolle_data_provider.dart';
+import 'package:conning_tower/providers/kc3_quest_provider.dart';
 import 'package:conning_tower/providers/quest_tree_provider.dart';
 import 'package:conning_tower/widgets/components/edge_insets_constants.dart';
 import 'package:conning_tower/widgets/kancolle_quest_tree_view.dart';
@@ -225,7 +227,8 @@ class QuestDetailPage extends ConsumerWidget {
     final readyQuest = questAssistant?.ready.where((q) => q.id == questId).firstOrNull;
     final doneQuest = readyQuest == null ? questAssistant?.done.where((q) => q.id == questId).firstOrNull : null;
     final quest = readyQuest ?? doneQuest;
-    final info = tree?.quests[questId];
+    // kcwiki・kcanotify にまだない新しい任務は KC3改 のデータを使う
+    final (entry: info, fromKc3: infoFromKc3) = questInfoWithKc3(questId, tree?.quests[questId]);
     final tracker = data.questProgress;
     final definition = questDefinitionOf(questId);
     final entry = tracker.progressOf(questId);
@@ -275,7 +278,7 @@ class QuestDetailPage extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Text('$progress/${c.max}',
+                  Text('${definition!.fromKc3 ? '${repairText('推定', 'est.')} ' : ''}$progress/${c.max}',
                       style: TextStyle(fontSize: 13, color: done ? green : null, fontWeight: FontWeight.w600)),
                 ],
               ),
@@ -340,19 +343,30 @@ class QuestDetailPage extends ConsumerWidget {
       if (EoQuestTrackerLoader.updatedAt == null) {
         conditionFooter = '$conditionFooter\n${EoQuestTrackerLoader.statusText(text: repairText)}';
       }
-    } else if (definition?.condition != null) {
+      if (Kc3QuestLoader.updatedAt == null) {
+        conditionFooter = '$conditionFooter\n${Kc3QuestLoader.statusText(text: repairText)}';
+      }
+    } else if (definition!.fromKc3) {
+      conditionFooter = repairText(
+          '推定: 説明文から読み取った海域と勝利条件だけで数えています。編成条件は確かめていないので、条件に合わない編成での勝利も数えます。',
+          'Estimated from the description (maps and ranks only). The fleet composition is not checked.');
+    } else if (definition.condition != null) {
       conditionFooter = repairText('編成条件を満たした艦隊での戦闘・演習だけ数えます (下の「編成チェック」)。',
           'Only counted with a fleet that meets the composition (see below).');
     } else {
       conditionFooter = repairText('回数はこの端末で数えたものです。', 'Counted on this device.');
     }
     final eoUpdatedAt = EoQuestTrackerLoader.updatedAt;
+    final kc3UpdatedAt = Kc3QuestLoader.updatedAt?.toLocal();
+    final kc3Date = kc3UpdatedAt == null ? '' : ' (${kc3UpdatedAt.month}/${kc3UpdatedAt.day} 取得)';
     final String? conditionSource;
     if (definition == null || expired) {
       conditionSource = null;
     } else if (definition.fromEo) {
       final date = eoUpdatedAt == null ? '' : ' (${eoUpdatedAt.month}/${eoUpdatedAt.day} 取得)';
       conditionSource = repairText('条件: ElectronicObserver EN の任務トラッカー$date', 'Conditions: ElectronicObserver EN quest trackers');
+    } else if (definition.fromKc3) {
+      conditionSource = repairText('条件: KC3改 の任務データ$kc3Date', 'Conditions: KC3Kai quest data');
     } else {
       conditionSource = repairText('条件: ElectronicObserver から移植した定義', 'Conditions: ported from ElectronicObserver');
     }
@@ -370,7 +384,9 @@ class QuestDetailPage extends ConsumerWidget {
     final materials = tracker.rewardMaterials[questId] ?? info?.rewardResources;
     final rewards = info?.rewards ?? '';
     final String rewardFooter;
-    if (tree == null && treeAsync.isLoading) {
+    if (infoFromKc3 && rewards.isNotEmpty) {
+      rewardFooter = repairText('装備・アイテム: KC3改 の任務データ$kc3Date', 'Items: KC3Kai quest data');
+    } else if (tree == null && treeAsync.isLoading) {
       rewardFooter = repairText('装備・アイテムの報酬を読み込み中です。', 'Loading item rewards…');
     } else if (rewards.isEmpty) {
       rewardFooter = repairText('装備・アイテムの報酬のデータはありません (新しい任務はデータが追いついていないことがあります)。',

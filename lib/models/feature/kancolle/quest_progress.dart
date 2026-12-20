@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'quest_eo_tracker.dart';
 import 'quest_fleet_condition.dart';
+import 'quest_kc3.dart';
 import 'quest_tree.dart';
 import 'repair_timer.dart';
 
@@ -174,16 +175,32 @@ class QuestDefinition {
   /// ElectronicObserver EN の任務トラッカーの編成条件
   final QuestFleetCondition? eoCondition;
 
+  /// KC3改 の説明文から読み取った定義か (編成条件を見ない推定)
+  final bool fromKc3;
+
   const QuestDefinition(this.id, this.counters,
       {this.shift = 0,
       this.weightedEqually = false,
       this.validUntil,
       this.title,
       this.fromEo = false,
-      this.eoCondition});
+      this.eoCondition,
+      this.fromKc3 = false});
 
   /// 編成条件 (条件付きで数えるものがある任務だけ)
-  QuestFleetCondition? get condition => fromEo ? eoCondition : kQuestFleetConditions[id];
+  QuestFleetCondition? get condition => fromEo ? eoCondition : (fromKc3 ? null : kQuestFleetConditions[id]);
+
+  bool isExpired(DateTime now) => validUntil != null && !now.isBefore(validUntil!);
+
+  /// 海域・必要な勝利・回数が同じか (編成条件は比べない)
+  bool sameTargets(QuestDefinition other) {
+    Set<String> targets(QuestDefinition d) => {
+          for (final c in d.counters())
+            '${c.kind.name} ${(c.areas?.toList()?..sort())?.join(',')} ${c.gauge} ${c.minRank} ${c.max}',
+        };
+    final own = targets(this), others = targets(other);
+    return own.length == others.length && own.containsAll(others);
+  }
 }
 
 /// ElectronicObserver EN の任務トラッカーから読み込んだ定義 (組み込みの定義より優先する)
@@ -192,8 +209,19 @@ final Map<int, QuestDefinition> kEoQuestDefinitions = {};
 /// ElectronicObserver EN の QuestsMetadata (任務ID -> リセットの種類。1=毎日 2=毎週 3=毎月 4=四半期 5=なし 101〜112=毎年その月)
 final Map<int, int> kEoQuestResetTypes = {};
 
-/// 任務の定義 (ElectronicObserver EN の任務トラッカー → 組み込みの順に探す)
-QuestDefinition? questDefinitionOf(int id) => kEoQuestDefinitions[id] ?? kQuestDefinitions[id];
+/// 任務の定義 (ElectronicObserver EN の任務トラッカー → 組み込み → KC3改 の説明文の順に探す)。
+/// 期間限定任務の ID は使い回されるので、組み込みの定義が期限切れか、いま出ている期間限定任務と
+/// 条件が違うときは (前の年の任務の定義)、KC3改 を使う
+QuestDefinition? questDefinitionOf(int id, {DateTime? now}) {
+  final eo = kEoQuestDefinitions[id];
+  if (eo != null) return eo;
+  final builtIn = kQuestDefinitions[id];
+  final kc3 = kc3QuestOf(id);
+  final estimated = kc3?.definition;
+  if (builtIn == null || estimated == null) return builtIn ?? estimated;
+  if (builtIn.isExpired(now ?? DateTime.now())) return estimated;
+  return kc3!.isLimited && !builtIn.sameTargets(estimated) ? estimated : builtIn;
+}
 
 // ---- 定義用ヘルパー ----
 QuestCounter _battle(int max, String rank,
@@ -951,9 +979,10 @@ final Map<int, QuestDefinition> kQuestDefinitions = {
     QuestDefinition(
         1047,
         () => [
-              _battle(1, 'S', areas: [54], boss: true, special: true, label: '5-4'),
-              _battle(1, 'S', areas: [55], boss: true, special: true, label: '5-5'),
-              _battle(1, 'S', areas: [56], boss: true, gauge: 3, special: true, label: '5-6(第三)'),
+              // EO は1回ずつだが、任務の文は「反復出撃」で、KC3改・kcanotify とも2回ずつ
+              _battle(2, 'S', areas: [54], boss: true, special: true, label: '5-4'),
+              _battle(2, 'S', areas: [55], boss: true, special: true, label: '5-5'),
+              _battle(2, 'S', areas: [56], boss: true, gauge: 3, special: true, label: '5-6(第三)'),
             ], title: '「涼波改二」ラバウルより抜錨せよ！'),
     QuestDefinition(
         1048,
@@ -1214,7 +1243,47 @@ class QuestProgressEntry {
         'type': questType,
         'progress': [for (final c in counters) c.progress],
         if (definition.fromEo) 'eo': true,
+        if (definition.fromKc3) ...{
+          'kc3': true,
+          'keys': _keys(counters),
+          // 起動してすぐ (任務画面を開く前) でも、どの任務か確かめられるように
+          if (questGameTexts[definition.id] case final text?) ...{'title': text.title, 'detail': text.detail},
+        },
       };
+
+  /// 条件を見分けるキー (海域など)
+  static List<String> _keys(List<QuestCounter> counters) =>
+      [for (final c in counters) c.areas == null ? c.kind.name : (c.areas!.toList()..sort()).join(',')];
+
+  /// 前の定義での進捗を引き継ぐ。[keys] があれば海域が同じ条件だけ、なければ順番どおり (条件の数が違えば引き継がない)
+  void carryOver(List<int> progress, List<String>? keys) {
+    final own = _keys(counters);
+    if (keys != null &&
+        keys.length == progress.length &&
+        keys.toSet().length == keys.length &&
+        own.toSet().length == own.length) {
+      for (final (index, counter) in counters.indexed) {
+        final from = keys.indexOf(own[index]);
+        if (from >= 0) counter.progress = min(progress[from], counter.max);
+      }
+      return;
+    }
+    if (progress.length != counters.length) return;
+    for (final (index, counter) in counters.indexed) {
+      counter.progress = min(progress[index], counter.max);
+    }
+  }
+
+  /// KC3改 の推定との切り替えは、使い回された ID で条件が違うことがあるので海域で対応させる
+  void carryOverFrom(QuestProgressEntry old) => carryOver([for (final c in old.counters) c.progress],
+      old.definition.fromKc3 || definition.fromKc3 ? _keys(old.counters) : null);
+
+  /// 保存してある進捗 ([toJson]) を引き継ぐ
+  void carryOverJson(Map<String, dynamic>? json) {
+    if (json == null) return;
+    carryOver((json['progress'] as List?)?.whereType<int>().toList() ?? const <int>[],
+        (json['keys'] as List?)?.whereType<String>().toList());
+  }
 }
 
 /// 1件分の任務の状態 (任務一覧 API から)
@@ -1228,6 +1297,10 @@ class QuestListItem {
   /// 報酬の資源 (api_get_material: 燃料・弾薬・鋼材・ボーキサイト)
   final List<int>? materials;
 
+  /// 任務名と説明 (KC3改 の任務データと同じ任務かを確かめる)
+  final String title;
+  final String detail;
+
   const QuestListItem({
     required this.id,
     required this.state,
@@ -1235,6 +1308,8 @@ class QuestListItem {
     this.label = 0,
     this.progressFlag = 0,
     this.materials,
+    this.title = '',
+    this.detail = '',
   });
 }
 
@@ -1275,9 +1350,11 @@ class QuestProgressTracker {
   void reloadDefinitions({DateTime? now}) {
     now ??= DateTime.now();
     for (final id in {...entries.keys, ...pendingProgress.keys, ...questStates.keys}) {
-      final definition = questDefinitionOf(id);
+      final definition = questDefinitionOf(id, now: now);
       final old = entries[id];
       final pending = pendingProgress[id];
+      // ElectronicObserver EN で数えていた任務は、それを読み込むまで KC3改 の推定に置き換えない
+      if (pending?['eo'] == true && (definition?.fromKc3 ?? false) && kEoQuestDefinitions.isEmpty) continue;
       if (definition == null) {
         if (old != null) {
           // 定義がなくなった: 進捗は保存しておく (次に読み込めたら戻す)
@@ -1294,13 +1371,10 @@ class QuestProgressTracker {
       final (listType, progressFlag) = _listInfo[id] ?? (0, 0);
       final questType = old?.questType ?? (pending?['type'] as int?) ?? listType;
       final entry = QuestProgressEntry(definition, questType);
-      final progress = old != null
-          ? [for (final c in old.counters) c.progress]
-          : ((pending?['progress'] as List?)?.whereType<int>().toList() ?? const <int>[]);
-      if (progress.length == entry.counters.length) {
-        for (final (index, counter) in entry.counters.indexed) {
-          counter.progress = min(progress[index], counter.max);
-        }
+      if (old != null) {
+        entry.carryOverFrom(old);
+      } else {
+        entry.carryOverJson(pending);
       }
       if (state == 3) {
         for (final c in entry.counters) {
@@ -1322,6 +1396,7 @@ class QuestProgressTracker {
     if (previous != null) _resetCrossedPeriods(previous, now);
 
     for (final quest in quests) {
+      _rememberText(quest);
       questStates[quest.id] = quest.state;
       _listInfo[quest.id] = (quest.label >= 100 ? quest.label : quest.type, quest.progressFlag);
       final materials = quest.materials;
@@ -1336,16 +1411,36 @@ class QuestProgressTracker {
         }
         continue;
       }
-      final definition = questDefinitionOf(quest.id);
-      if (definition == null) continue;
-      final validUntil = definition.validUntil;
-      if (validUntil != null && !now.isBefore(validUntil)) continue;
+      final definition = questDefinitionOf(quest.id, now: now);
+      if (definition == null || definition.isExpired(now)) continue;
       final questType = quest.label >= 100 ? quest.label : quest.type;
-      final entry = entries.putIfAbsent(quest.id, () => QuestProgressEntry(definition, questType));
+      final entry = entries.putIfAbsent(quest.id, () {
+        final entry = QuestProgressEntry(definition, questType);
+        // KC3改 の推定で数えていた分が保存してあれば戻す
+        if (definition.fromKc3 && pendingProgress[quest.id]?['kc3'] == true) {
+          entry.carryOverJson(pendingProgress.remove(quest.id));
+        }
+        return entry;
+      });
       entry.questType = questType;
       entry.applyProgressFlag(quest.progressFlag);
     }
     lastUpdate = now;
+  }
+
+  /// ゲームの任務名と説明を覚える。同じ ID で別の任務になっていたら、前の任務の進捗は捨てる
+  void _rememberText(QuestListItem quest) {
+    if (quest.title.isEmpty) return;
+    final id = quest.id;
+    final before = questGameTexts[id];
+    if (before != null) {
+      final estimated = (entries[id]?.definition.fromKc3 ?? false) || pendingProgress[id]?['kc3'] == true;
+      if (!sameQuestText(before.title, quest.title) || (estimated && !sameQuestText(before.detail, quest.detail))) {
+        entries.remove(id);
+        pendingProgress.remove(id);
+      }
+    }
+    questGameTexts[id] = (title: quest.title, detail: quest.detail);
   }
 
   void onQuestCleared(int questId) {
@@ -1387,6 +1482,12 @@ class QuestProgressTracker {
           return false;
         case final int month when month > 100 && month <= 112:
           return _yearKey(prev, month - 100) != _yearKey(cur, month - 100);
+      }
+      // KC3改 の説明文の「当日中に」「今週中に」
+      switch (kc3QuestOf(id)?.resetType) {
+        case 1 when crossedDay:
+        case 2 when crossedWeek:
+          return true;
       }
       if (crossedDay && (type == 1 || _kDailyResetQuestIds.contains(id))) return true;
       if (crossedWeek && type == 2) return true;
@@ -1599,10 +1700,14 @@ class QuestProgressTracker {
         final id = int.tryParse(e.key);
         final value = e.value;
         if (id == null || value is! Map<String, dynamic>) continue;
+        final title = value['title'], detail = value['detail'];
+        if (title is String && detail is String) questGameTexts.putIfAbsent(id, () => (title: title, detail: detail));
         final definition = questDefinitionOf(id);
-        // ElectronicObserver EN の任務トラッカーで数えていた任務は、それを読み込むまで取っておく
+        // ElectronicObserver EN の任務トラッカーや KC3改 の説明文で数えていた任務は、それを読み込むまで取っておく
         // (先に組み込みの定義で読むと、条件の数が違うときに進捗が消えるため)
-        if (definition == null || (value['eo'] == true && !definition.fromEo)) {
+        if (definition == null ||
+            (value['eo'] == true && !definition.fromEo) ||
+            (value['kc3'] == true && !definition.fromKc3)) {
           tracker.pendingProgress[id] = value;
           continue;
         }
