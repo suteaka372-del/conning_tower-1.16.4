@@ -540,7 +540,14 @@ class PerfMonitor {
 
 /// ゲーム画面 (ブラウザ) が iOS に終了させられた1回
 class GameStop {
-  const GameStop({required this.at, this.volumes, this.power});
+  const GameStop({
+    required this.at,
+    this.volumes,
+    this.power,
+    this.minutes,
+    this.background = false,
+    this.autoReload = false,
+  });
 
   final DateTime at;
 
@@ -550,12 +557,24 @@ class GameStop {
   /// そのときの低電力モードと本体の熱さ。分からなければ null
   final DevicePower? power;
 
+  /// ページを読み込んでから止まるまでの時間 (分)。分からなければ null
+  final int? minutes;
+
+  /// アプリが裏にあるときに止まった
+  final bool background;
+
+  /// 自動で読み込み直した
+  final bool autoReload;
+
   bool? get soundOn => volumes == null ? null : volumes!.bgm > 0 || volumes!.se > 0 || volumes!.voice > 0;
 
   Map<String, dynamic> toJson() => {
         't': at.millisecondsSinceEpoch,
         if (volumes != null) 'v': [volumes!.bgm, volumes!.se, volumes!.voice],
         if (power != null) 'p': power!.toJson(),
+        if (minutes != null) 'm': minutes,
+        if (background) 'b': true,
+        if (autoReload) 'r': true,
       };
 
   static GameStop? fromJson(dynamic json) {
@@ -567,6 +586,9 @@ class GameStop {
           ? (bgm: v[0] as int, se: v[1] as int, voice: v[2] as int)
           : null,
       power: DevicePower.fromJson(json['p']),
+      minutes: json['m'] is int ? json['m'] as int : null,
+      background: json['b'] == true,
+      autoReload: json['r'] == true,
     );
   }
 }
@@ -589,7 +611,7 @@ class GameStop {
 class GameStopLog {
   GameStopLog({this.load, this.save});
 
-  static const keep = 30;
+  static const keep = 100;
 
   final String? Function()? load;
   final void Function(String json)? save;
@@ -600,6 +622,10 @@ class GameStopLog {
   List<GameStop> get stops => _stops ??= _read();
 
   final ValueNotifier<int> revision = ValueNotifier(0);
+
+  /// [day] と同じ日に止まった回数
+  int countOn(DateTime day) =>
+      stops.where((s) => s.at.year == day.year && s.at.month == day.month && s.at.day == day.day).length;
 
   List<GameStop> _read() {
     try {

@@ -40,8 +40,9 @@ class RawData with _$RawData {
       data: jsonEncode(entity.data),
       timestamp: entity.timestamp);
 
-  DataLogEntity get decoded => DataLogEntity(
-      timestamp: timestamp, source: source, data: jsonDecode(data));
+  /// 記録用の形にする。[json] は [data] を読み取ったもの (大きいデータを2回読み取らないように、読み取り済みのものを渡す)
+  DataLogEntity toLogEntity(Map<String, dynamic> json) =>
+      DataLogEntity(timestamp: timestamp, source: source, data: json);
 }
 
 @freezed

@@ -1,3 +1,7 @@
+import 'dart:io';
+
+import 'package:conning_tower/models/feature/kancolle/raw_data.dart';
+import 'package:conning_tower/models/game_auto_reload.dart';
 import 'package:conning_tower/models/perf_monitor.dart';
 import 'package:conning_tower/pages/perf_page.dart';
 import 'package:conning_tower/pages/webview.dart';
@@ -42,7 +46,7 @@ void main() {
     expect(restored.stops.length, 2);
     expect(restored.stops.first.volumes, (bgm: 30, se: 40, voice: 60));
     expect(restored.stops.last.volumes, isNull);
-    for (var i = 0; i < 40; i++) {
+    for (var i = 0; i < GameStopLog.keep + 10; i++) {
       restored.add(GameStop(at: t0.add(Duration(minutes: i))));
     }
     expect(restored.stops.length, GameStopLog.keep);
@@ -132,6 +136,52 @@ void main() {
     await tester.tap(find.text('再読み込み'));
     expect(reloads, 1);
     expect(tester.takeException(), isNull);
+  });
+
+  test('the page is reloaded automatically, but not over and over', () {
+    final auto = GameAutoReload();
+    expect(auto.tryReload(t0), isTrue);
+    expect(auto.tryReload(t0.add(const Duration(minutes: 1))), isTrue);
+    expect(auto.tryReload(t0.add(const Duration(minutes: 2))), isTrue);
+    expect(auto.tryReload(t0.add(const Duration(minutes: 3))), isFalse, reason: '10分の間に4回目');
+    expect(auto.tryReload(t0.add(const Duration(minutes: 10))), isTrue, reason: '最初の1回から10分たった');
+    expect(auto.tryReload(t0.add(const Duration(minutes: 10, seconds: 30))), isFalse);
+    auto.reset(); // ボタンで読み込み直した
+    expect(auto.tryReload(t0.add(const Duration(minutes: 10, seconds: 40))), isTrue);
+
+    expect(isAppInBackground(AppLifecycleState.paused), isTrue);
+    expect(isAppInBackground(AppLifecycleState.hidden), isTrue);
+    expect(isAppInBackground(AppLifecycleState.inactive), isFalse); // コントロールセンターを開いたときなど
+    expect(isAppInBackground(AppLifecycleState.resumed), isFalse);
+    expect(isAppInBackground(null), isFalse);
+  });
+
+  test('stops remember how long the page ran and whether it was reloaded', () {
+    final stop = GameStop(
+        at: t0, volumes: (bgm: 30, se: 40, voice: 60), minutes: 42, background: true, autoReload: true);
+    expect(gameStopText(stop), '11/21 23:05 音あり BGM30・効果音40・ボイス60 読み込みから42分 アプリは裏 自動で再読み込み');
+    final restored = GameStop.fromJson(stop.toJson())!;
+    expect((restored.minutes, restored.background, restored.autoReload), (42, true, true));
+    final old = GameStop.fromJson({'t': t0.millisecondsSinceEpoch})!; // 前の版の記録
+    expect((old.minutes, old.background, old.autoReload), (null, false, false));
+
+    final log = GameStopLog()
+      ..add(stop)
+      ..add(GameStop(at: t0, volumes: (bgm: 0, se: 0, voice: 0)))
+      ..add(GameStop(at: t0.add(const Duration(days: 1))));
+    expect(log.countOn(t0), 2);
+    expect(gameStopSummary(log.stops), '音あり 1回・ミュート 1回・音量不明 1回・(うちアプリが裏 1回)');
+    expect(perfReportText(PerfMonitor()..reset(), stops: log.stops), contains('  内訳 音あり 1回・ミュート 1回'));
+  });
+
+  test('each API response is sent once and decoded once', () {
+    final js = File('assets/js/inject.js').readAsStringSync();
+    expect(RegExp(r"addEventListener\('(\w+)'").allMatches(js).map((m) => m.group(1)), ['load', 'error']);
+    final json = {'api_result': 1};
+    final raw = RawData(source: 'x/kcsapi/api_req_sortie/battle', data: '{"api_result":1}', timestamp: 5);
+    final entity = raw.toLogEntity(json);
+    expect((entity.timestamp, entity.source), (5, raw.source));
+    expect(entity.data, json);
   });
 
   test('stops remember low power mode and heat', () {

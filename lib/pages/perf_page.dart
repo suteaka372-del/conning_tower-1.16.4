@@ -23,7 +23,10 @@ String perfReportText(PerfMonitor m, {List<GameStop> stops = const [], double? d
           '${m.gameFramePower == null ? '' : '・測ったとき ${m.gameFramePower!.label}'}'
           '${m.gameFrameShown == false ? '・ゲーム画面は隠れていた' : ''})',
     if (m.gameFit != null) 'ページの中の合わせ直し ${gameFitText(m.gameFit!)}',
-    if (stops.isNotEmpty) 'ゲーム画面が止まった ${stops.length}回: ${[for (final s in stops.reversed.take(10)) gameStopText(s)].join('、')}',
+    if (stops.isNotEmpty) ...[
+      'ゲーム画面が止まった ${stops.length}回: ${[for (final s in stops.reversed.take(20)) gameStopText(s)].join('、')}',
+      '  内訳 ${gameStopSummary(stops)}',
+    ],
     'フレーム ${m.frames} / 重いフレーム ${m.slowFrameCount}',
     '描き直し 平均 ${m.frameRate.toStringAsFixed(1)}回/秒',
     if (m.frameRates.isNotEmpty) '  タブ別 ${perfFrameRatesText(m)}',
@@ -66,7 +69,22 @@ String gameStopText(GameStop s) {
     null => repairText('音量不明', 'volume unknown'),
   };
   return '${_date(s.at)} $sound${v == null || s.soundOn == false ? '' : repairText(' BGM${v.bgm}・効果音${v.se}・ボイス${v.voice}', ' BGM ${v.bgm}, SE ${v.se}, voice ${v.voice}')}'
-      '${s.power == null ? '' : ' ${s.power!.label}'}';
+      '${s.power == null ? '' : ' ${s.power!.label}'}'
+      '${s.minutes == null ? '' : repairText(' 読み込みから${s.minutes}分', ' ${s.minutes} min after loading')}'
+      '${s.background ? repairText(' アプリは裏', ' in background') : ''}'
+      '${s.autoReload ? repairText(' 自動で再読み込み', ' auto reloaded') : ''}';
+}
+
+/// 止まった回数の内訳 (音が原因かを比べる): 音あり 3回・ミュート 1回
+String gameStopSummary(List<GameStop> stops) {
+  int count(bool? soundOn) => stops.where((s) => s.soundOn == soundOn).length;
+  final unknown = count(null), background = stops.where((s) => s.background).length;
+  return [
+    repairText('音あり ${count(true)}回', 'sound on ${count(true)}'),
+    repairText('ミュート ${count(false)}回', 'muted ${count(false)}'),
+    if (unknown > 0) repairText('音量不明 $unknown回', 'unknown $unknown'),
+    if (background > 0) repairText('(うちアプリが裏 $background回)', '(in background $background)'),
+  ].join(repairText('・', ', '));
 }
 
 String _size(Size s) => '${s.width.round()}×${s.height.round()}';
@@ -260,7 +278,7 @@ class PerfPage extends StatelessWidget {
                             '自動の記録は、ゲーム画面が見えているときだけ数分おきに1秒ずつ測ったものです。'
                             '合わせ直しは、ゲーム画面の大きさが大きく変わって合わせ直した記録です。'
                             'ページの中の合わせ直しは、ゲームのページの中で全画面に合わせる仕掛けが動いた回数です。'
-                            '止まった記録は、iOS がゲーム画面を終了させた回数と、そのときの音量です (アプリを閉じても残ります)',
+                            '止まった記録は、iOS がゲーム画面を終了させた時刻と回数、そのときの音量です (直近${GameStopLog.keep}回。アプリを閉じても残ります)',
                         'How many times per second the game page draws (Safari usually caps pages at 60). '
                             'Stops are times iOS closed the game page, with the volume at that time.'),
                     style: secondary,
@@ -312,7 +330,12 @@ class PerfPage extends StatelessWidget {
                       title: Text(repairText('止まった回数', 'Stopped')),
                       subtitle: stops.isEmpty
                           ? null
-                          : Text([for (final s in stops.reversed.take(5)) gameStopText(s)].join('\n'), maxLines: 5),
+                          : Text(
+                              [
+                                if (stops.length > 1) gameStopSummary(stops),
+                                for (final s in stops.reversed.take(5)) gameStopText(s),
+                              ].join('\n'),
+                              maxLines: 12),
                       additionalInfo: Text('${stops.length}'),
                       trailing: stops.isEmpty
                           ? null

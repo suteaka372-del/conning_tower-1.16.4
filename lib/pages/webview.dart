@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:collection';
 import 'dart:developer';
 import 'dart:io';
@@ -6,12 +7,14 @@ import 'package:conning_tower/constants.dart';
 import 'package:conning_tower/helper.dart';
 import 'package:conning_tower/main.dart';
 import 'package:conning_tower/models/feature/kancolle/repair_timer.dart';
+import 'package:conning_tower/models/game_auto_reload.dart';
 import 'package:conning_tower/models/perf_monitor.dart';
 import 'package:conning_tower/providers/game_stop_log.dart';
 import 'package:conning_tower/providers/generatable/settings_provider.dart';
 import 'package:conning_tower/providers/generatable/webview_provider.dart';
 import 'package:conning_tower/providers/web_info_provider.dart';
 import 'package:conning_tower/utils/device_power.dart';
+import 'package:conning_tower/utils/toast.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -28,15 +31,87 @@ class AppWebViewState extends ConsumerState<AppWebView> {
   final GlobalKey webViewKey = GlobalKey();
   double progress = 0;
 
-  /// iOS がゲーム画面 (ブラウザ) を終了させて、真っ暗になっている
+  /// iOS がゲーム画面 (ブラウザ) を終了させて真っ暗になり、自動では読み込み直せなかった (ボタンを出す)
   bool gameStopped = false;
 
+  final GameAutoReload _autoReload = GameAutoReload();
+
+  /// 最後にページを読み込み始めた時刻
+  DateTime? _loadStartedAt;
+
+  /// アプリが表に戻ったら読み込み直す
+  bool _reloadOnResume = false;
+
+  /// 読み込み直しが始まらなかったらボタンを出す
+  Timer? _reloadWatch;
+
+  late final AppLifecycleListener _lifecycle;
+
+  /// iOS がメモリ不足などでブラウザを終了させた: 記録して、自動で読み込み直す
   Future<void> _onGameStopped(WebController webController) async {
     PerfMonitor.instance.countEvent('stopped');
-    if (mounted) setState(() => gameStopped = true);
     final at = DateTime.now();
-    final (volumes, power) = await (webController.kancolleVolumes(), readDevicePower()).wait;
-    gameStopLog.add(GameStop(at: at, volumes: volumes, power: power));
+    final started = _loadStartedAt;
+    final background = isAppInBackground(WidgetsBinding.instance.lifecycleState);
+    final auto = _autoReload.tryReload(at);
+    if (!auto) {
+      // 短い間に何度も止まる: 繰り返さず、ボタンで選んでもらう
+      if (mounted) setState(() => gameStopped = true);
+    } else if (background) {
+      _reloadOnResume = true;
+    } else {
+      _reloadGame(webController);
+    }
+
+    const wait = Duration(seconds: 3);
+    final (volumes, power) = await (
+      webController.kancolleVolumes().timeout(wait, onTimeout: () => null),
+      readDevicePower().timeout(wait, onTimeout: () => null),
+    ).wait;
+    gameStopLog.add(GameStop(
+      at: at,
+      volumes: volumes,
+      power: power,
+      minutes: started == null ? null : at.difference(started).inMinutes,
+      background: background,
+      autoReload: auto,
+    ));
+    if (auto && !background) _showReloaded();
+  }
+
+  void _showReloaded() {
+    final today = gameStopLog.countOn(DateTime.now());
+    Toast.show(
+      title: repairText('ゲーム画面が止まったので、読み込み直しました', 'The game page stopped and was reloaded'),
+      description: repairText('今日$today回目。記録は 設定 → 動作の重さ', '$today today. See Settings → Performance'),
+    );
+  }
+
+  Future<void> _reloadGame(WebController webController) async {
+    _reloadWatch?.cancel();
+    _reloadWatch = Timer(const Duration(seconds: 10), () {
+      if (mounted) setState(() => gameStopped = true);
+    });
+    try {
+      final controller = webController.controller;
+      final url = await controller.getUrl();
+      if (url == null || url.rawValue.isEmpty || url.rawValue == 'about:blank') {
+        final settings = ref.read(settingsProvider);
+        final home = getHomeUrl(settings.customHomeUrl, settings.enableAutoLoadHomeUrl);
+        await controller.loadUrl(urlRequest: URLRequest(url: WebUri(home), httpShouldHandleCookies: true));
+      } else {
+        await controller.reload();
+      }
+    } catch (e) {
+      log('reload after stop failed: $e');
+    }
+  }
+
+  void _onResume() {
+    if (!_reloadOnResume) return;
+    _reloadOnResume = false;
+    _reloadGame(ref.read(webControllerProvider));
+    _showReloaded();
   }
 
   static get defaultUA {
@@ -50,6 +125,14 @@ class AppWebViewState extends ConsumerState<AppWebView> {
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _onResume);
+  }
+
+  @override
+  void dispose() {
+    _reloadWatch?.cancel();
+    _lifecycle.dispose();
+    super.dispose();
   }
 
   @override
@@ -101,9 +184,12 @@ class AppWebViewState extends ConsumerState<AppWebView> {
                 // urlController.setWebViewController(controller);
                 webController.onWebviewCreate();
               },
-              // iOS がメモリ不足などでブラウザを終了させると真っ暗になる。自動では読み込み直さず、知らせて選んでもらう
+              // iOS がメモリ不足などでブラウザを終了させると真っ暗になる。記録して、自動で読み込み直す
               onWebContentProcessDidTerminate: (controller) => _onGameStopped(webController),
               onLoadStart: (controller, uri) async {
+                _loadStartedAt = DateTime.now();
+                _reloadWatch?.cancel();
+                _reloadOnResume = false;
                 if (gameStopped) setState(() => gameStopped = false);
                 print('Page started loading: $uri');
                 // urlController.setCurrentUrl(uri.toString());
@@ -178,7 +264,8 @@ class AppWebViewState extends ConsumerState<AppWebView> {
                 child: GameStoppedOverlay(
                   onReload: () {
                     setState(() => gameStopped = false);
-                    webController.controller.reload();
+                    _autoReload.reset();
+                    _reloadGame(webController);
                   },
                 ),
               ),
@@ -189,7 +276,7 @@ class AppWebViewState extends ConsumerState<AppWebView> {
   }
 }
 
-/// ゲーム画面が iOS に終了させられたときに重ねる表示 (押したときだけ読み込み直す)
+/// ゲーム画面が iOS に終了させられて、自動で読み込み直せなかったときに重ねる表示 (押すと読み込み直す)
 class GameStoppedOverlay extends StatelessWidget {
   const GameStoppedOverlay({super.key, required this.onReload});
 

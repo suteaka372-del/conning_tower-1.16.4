@@ -74,17 +74,6 @@ function SendToFlutter(xhr, type) {
             status: xhr.status,
             response_type: xhr.responseType
         };
-    } else if (type === 'loadend') {
-        messageData = {
-            type: type,
-            method: xhr.method,
-            response_url: xhr.responseURL,
-            request_url: xhr.requestURL,
-            response: xhr.response,
-            request: xhr.request,
-            status: xhr.status,
-            response_type: xhr.responseType
-        };
     } else if (type === 'error') {
         messageData = {
             type: type,

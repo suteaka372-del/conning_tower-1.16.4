@@ -174,13 +174,11 @@ class KancolleData {
 
     if (isBattleAPI(path)) {
       if (!ref.read(settingsProvider).kcBattleReportEnable) return;
-      if (battleLog != null) {
-        battleLog?.data.add(rawData.decoded);
-      }
+      battleLog?.data.add(rawData.toLogEntity(json));
     }
 
     if (path == GetMemberShipDeckEntity.source) {
-      battleLog?.data.add(rawData.decoded);
+      battleLog?.data.add(rawData.toLogEntity(json));
     }
 
     perf.lap('戦闘の記録');
@@ -271,7 +269,7 @@ class KancolleData {
 
     if (model == null) {
       if (isBattleAPI(path)) {
-        log('no handler data $path : $data');
+        log('no handler data $path (${data.length})');
       }
     }
 
@@ -425,7 +423,7 @@ class KancolleData {
           admiral: seaForceBase.admiral.name,
           mapInfo: MapInfoLog.fromEntity(battleInfo.mapInfo!),
           squads: [for (var squad in squads) Squad.fromJson(squad.toJson())],
-          data: [rawData.decoded]);
+          data: [rawData.toLogEntity(json)]);
     }
 
     if (model is GetMemberDeckEntity) {
