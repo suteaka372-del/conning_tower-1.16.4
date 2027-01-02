@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:conning_tower/main.dart';
 import 'package:conning_tower/models/feature/kancolle/quest_kc3.dart';
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
+import 'package:conning_tower/providers/net_log.dart';
 
 /// KC3改 の任務データをネットから取得して端末に保存する (1日たったら取り直す)。
 /// 読み込めたら [kKc3Quests] に入り、ほかの取得元にない任務に使われる
@@ -54,7 +54,7 @@ class Kc3QuestLoader {
     final last = updatedAt;
     if (!force && last != null && DateTime.now().difference(last) < _maxAge) return;
     try {
-      final response = await http.get(Uri.parse(kKc3QuestsUrl)).timeout(_timeout);
+      final response = await trackedGet(Uri.parse(kKc3QuestsUrl)).timeout(_timeout);
       if (response.statusCode != 200) throw HttpException('KC3 quests ${response.statusCode}');
       final text = utf8.decode(response.bodyBytes);
       // 壊れたデータは保存しない

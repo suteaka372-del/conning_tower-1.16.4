@@ -10,7 +10,7 @@ import 'package:conning_tower/providers/tasks_provider.dart';
 import 'package:conning_tower/utils/toast.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
-import 'package:http/http.dart' as http;
+import 'package:conning_tower/providers/net_log.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:validators/validators.dart';
 import 'package:yaml/yaml.dart';
@@ -145,7 +145,7 @@ class TaskUtil extends _$TaskUtil {
               throw Exception(S.current.InvalidUrlError);
             }
 
-            final json = await http.get(Uri.parse(url));
+            final json = await trackedGet(Uri.parse(url));
 
             if (json.statusCode != 200) {
               throw Exception("HTTP status code: ${json.statusCode}");

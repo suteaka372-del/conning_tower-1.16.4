@@ -5,7 +5,7 @@ import 'package:conning_tower/main.dart';
 import 'package:conning_tower/models/feature/kancolle/gear_bonus/js_literal.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:http/http.dart' as http;
+import 'package:conning_tower/providers/net_log.dart';
 
 /// 装備ボーナス・隠れた補正のデータ (KC3Kai, MIT License)
 class GearBonusData {
@@ -141,7 +141,7 @@ class GearBonusLoader {
   }
 
   static Future<String> _get(String url) async {
-    final res = await http.get(Uri.parse(url)).timeout(_timeout);
+    final res = await trackedGet(Uri.parse(url)).timeout(_timeout);
     if (res.statusCode != 200) throw HttpException('HTTP ${res.statusCode}: $url');
     return utf8.decode(res.bodyBytes);
   }

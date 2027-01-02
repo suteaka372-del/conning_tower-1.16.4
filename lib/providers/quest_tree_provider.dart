@@ -6,7 +6,7 @@ import 'package:conning_tower/models/feature/kancolle/quest_tree.dart';
 import 'package:conning_tower/providers/kancolle_data_provider.dart';
 import 'package:conning_tower/providers/kc3_quest_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:http/http.dart' as http;
+import 'package:conning_tower/providers/net_log.dart';
 
 /// 任務ツリーのデータ (ネットから取得して端末に保存する。1日たったら取り直す)
 final questTreeProvider =
@@ -64,13 +64,13 @@ class QuestTreeNotifier extends AsyncNotifier<QuestTreeData> {
 
   Future<QuestTreeData> _download() async {
     _lastAttempt = DateTime.now();
-    final kcQuests = await http.get(Uri.parse(kKcQuestsUrl)).timeout(_timeout);
+    final kcQuests = await trackedGet(Uri.parse(kKcQuestsUrl)).timeout(_timeout);
     if (kcQuests.statusCode != 200) throw HttpException('kcQuests ${kcQuests.statusCode}');
     final kcQuestsText = utf8.decode(kcQuests.bodyBytes);
 
     String? kcanotifyText;
     try {
-      final kcanotify = await http.get(Uri.parse(kKcanotifyQuestsUrl)).timeout(_timeout);
+      final kcanotify = await trackedGet(Uri.parse(kKcanotifyQuestsUrl)).timeout(_timeout);
       if (kcanotify.statusCode == 200) kcanotifyText = utf8.decode(kcanotify.bodyBytes);
     } catch (_) {}
     if (kcanotifyText == null && _kcanotifyFile.existsSync()) {

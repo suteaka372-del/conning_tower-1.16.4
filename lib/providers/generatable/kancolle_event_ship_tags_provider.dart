@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:http/http.dart' as http;
+import 'package:conning_tower/providers/net_log.dart';
 
 import '../../helper.dart';
 
@@ -68,7 +68,7 @@ class EventShipTags extends _$EventShipTags {
 
   Future<EventShipTagsState> _fetchData() async {
     log("fetching $kEventShipTagsUrl");
-    final response = await http.get(Uri.parse(kEventShipTagsUrl));
+    final response = await trackedGet(Uri.parse(kEventShipTagsUrl));
     final data = jsonDecode(response.body) as Map<String, dynamic>;
     return EventShipTagsState.fromJson(data);
   }

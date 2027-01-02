@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:conning_tower/main.dart';
 import 'package:conning_tower/models/feature/kancolle/dev_stats.dart';
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
+import 'package:conning_tower/providers/net_log.dart';
 
 /// 装備開発の統計をネットから取得して端末に保存する (1日たったら取り直す)。
 /// 「開発」タブを開いたときに読み込む
@@ -55,7 +55,7 @@ class DevStatsLoader {
     final last = updatedAt ?? cachedAt;
     if (!force && last != null && DateTime.now().difference(last) < _maxAge) return;
     try {
-      final response = await http.get(Uri.parse(kDevStatsUrl)).timeout(_timeout);
+      final response = await trackedGet(Uri.parse(kDevStatsUrl)).timeout(_timeout);
       if (response.statusCode != 200) throw HttpException('HTTP ${response.statusCode}');
       final text = utf8.decode(response.bodyBytes);
       // 壊れたデータは保存しない

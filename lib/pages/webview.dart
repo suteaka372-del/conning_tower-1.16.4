@@ -174,7 +174,10 @@ class AppWebViewState extends ConsumerState<AppWebView> {
               initialUrlRequest: URLRequest(url: WebUri(homeUrl), httpShouldHandleCookies: true),
               initialUserScripts: UnmodifiableListView([
                 if (settings.useDMMCookieModify) dmmCookieScript,
-                if (settings.useKancolleListener && settings.kancolleListenerType == 0) kancolleUserScript,
+                if (settings.useKancolleListener && settings.kancolleListenerType == 0) ...[
+                  kancolleUserScript,
+                  kancolleNetStatsUserScript,
+                ],
                 alignUserScript,
                 if (Platform.isIOS) kancolleFitUserScript,
               ]),

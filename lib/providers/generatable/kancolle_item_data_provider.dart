@@ -6,6 +6,7 @@ import 'package:conning_tower/main.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:conning_tower/providers/net_log.dart';
 import 'package:http/http.dart' as http;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -33,13 +34,13 @@ class AkashiScheduleData extends _$AkashiScheduleData {
   }
 
   Future<AkashiSchedule> requestAkashiSchedule() async {
-    final res = await http.get(Uri.parse(kAkashiScheduleUrl));
+    final res = await trackedGet(Uri.parse(kAkashiScheduleUrl));
     return AkashiSchedule.fromJson(jsonDecode(res.body));
   }
 
   Future<String> fetchDataVersion({timeout = 5000}) async {
     try {
-      final res = await http.get(Uri.parse(kOoyodoDataVersion)).timeout(
+      final res = await trackedGet(Uri.parse(kOoyodoDataVersion)).timeout(
           Duration(milliseconds: timeout),
           onTimeout: () => http.Response('timeout', 408));
       if (res.statusCode == 408) return '';

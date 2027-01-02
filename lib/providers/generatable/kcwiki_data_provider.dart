@@ -8,6 +8,7 @@ import 'package:conning_tower/models/data/github_api/git_hub_refs_entity.dart';
 import 'package:conning_tower/models/data/kcwiki/kcwiki_data.dart';
 import 'package:conning_tower/models/data/kcwiki/map_data.dart';
 import 'package:conning_tower/models/data/kcwiki/ship.dart';
+import 'package:conning_tower/providers/net_log.dart';
 import 'package:http/http.dart' as http;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -60,7 +61,7 @@ class KcWikiDataState extends _$KcWikiDataState {
   }
 
   Future<String?> fetchDataRefSha({timeout = 5000}) async {
-    final res = await http.get(Uri.parse(kcWikiDataGitHub)).timeout(
+    final res = await trackedGet(Uri.parse(kcWikiDataGitHub)).timeout(
         Duration(milliseconds: timeout),
         onTimeout: () => http.Response('timeout', 408));
     if (res.statusCode == 408) return null;
@@ -74,7 +75,7 @@ class KcWikiDataState extends _$KcWikiDataState {
   }
 
   Future<List<MapData>> _fetchMapData() async {
-    final res = await http.get(Uri.parse(kcWikiMapsUrl));
+    final res = await trackedGet(Uri.parse(kcWikiMapsUrl));
     final json = jsonDecode(res.body);
     List<MapData> maps = json
         .map((e) {
@@ -86,7 +87,7 @@ class KcWikiDataState extends _$KcWikiDataState {
   }
 
   Future<List<Ship>> _fetchShipData() async {
-    final json = await http.get(Uri.parse(kcWikiShipsUrl));
+    final json = await trackedGet(Uri.parse(kcWikiShipsUrl));
     final shipsJson = jsonDecode(json.body) as List<dynamic>;
     List<Ship> ships = shipsJson.map((json) {
       return Ship.fromJson(json);

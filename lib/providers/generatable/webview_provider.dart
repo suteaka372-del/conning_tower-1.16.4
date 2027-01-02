@@ -7,7 +7,9 @@ import 'package:conning_tower/constants.dart';
 import 'package:conning_tower/generated/l10n.dart';
 import 'package:conning_tower/helper.dart';
 import 'package:conning_tower/main.dart';
+import 'package:conning_tower/models/net_log.dart';
 import 'package:conning_tower/models/perf_monitor.dart';
+import 'package:conning_tower/providers/net_log.dart';
 import 'package:conning_tower/models/feature/kancolle/raw_data.dart';
 import 'package:conning_tower/models/feature/web_message_data.dart';
 import 'package:conning_tower/pages/webview.dart';
@@ -39,6 +41,13 @@ final gameAppUrlPath = Uri.parse(kGameUrlApp).path;
 
 UserScript get kancolleUserScript => UserScript(
     source: AssetLoader.kcInjectJS,
+    injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+    forMainFrameOnly: false,
+    groupName: "KC");
+
+/// ゲームの通信の待ち時間などを測る (ゲームのページの中だけで動く)
+UserScript get kancolleNetStatsUserScript => UserScript(
+    source: AssetLoader.kcNetStatsJS,
     injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
     forMainFrameOnly: false,
     groupName: "KC");
@@ -529,8 +538,15 @@ class WebController extends _$WebController {
   final Set<String> _rejectedOrigins = {};
 
   void _kancolleMessageHandle(WebMessage message, String? sourceOrigin) {
-    PerfMonitor.instance.countEvent('kcMessage');
     var json = jsonDecode(message.data);
+    if (json is Map && json['type'] == 'net') {
+      // 通信の記録 (kancolleNetStats.js)。ゲームサーバーのページから届いたものだけ
+      if (isKancolleGameHost(Uri.tryParse(sourceOrigin ?? '')?.host ?? '')) {
+        netLog.add(json, browserShown: PerfMonitor.instance.browserShown, appBusy: AppTraffic.instance.during);
+      }
+      return;
+    }
+    PerfMonitor.instance.countEvent('kcMessage');
     var messageData = WebMessageData.fromJson(json);
 
     // ゲームサーバー以外 (別のページや広告) から届いたデータは使わない
@@ -645,6 +661,7 @@ return {minutes: (Date.now() - s.since) / 60000, mutations: s.mutations, applies
 
   Future<void> addKCUserScript() async {
     await controller.addUserScript(userScript: kancolleUserScript);
+    await controller.addUserScript(userScript: kancolleNetStatsUserScript);
     await controller.addUserScript(userScript: alignUserScript);
     if (Platform.isIOS) {
       await controller.addUserScript(userScript: kancolleFitUserScript);

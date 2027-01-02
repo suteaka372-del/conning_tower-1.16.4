@@ -5,7 +5,7 @@ import 'package:conning_tower/main.dart';
 import 'package:conning_tower/models/feature/kancolle/air/air_data.dart';
 import 'package:conning_tower/models/feature/kancolle/compass/compass_maps.dart';
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
+import 'package:conning_tower/providers/net_log.dart';
 
 /// 制空権シミュレーターのデータを取得して端末に保存する (1週間たったら取り直す)。
 /// - 深海棲艦の素の対空値・搭載数: data ブランチの airsim/abyssal.json
@@ -129,7 +129,7 @@ class AirDataLoader {
   }
 
   static Future<String> _get(Uri url) async {
-    final response = await http.get(url).timeout(_timeout);
+    final response = await trackedGet(url).timeout(_timeout);
     if (response.statusCode != 200) throw HttpException('HTTP ${response.statusCode}');
     return utf8.decode(response.bodyBytes);
   }

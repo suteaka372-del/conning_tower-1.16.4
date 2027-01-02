@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:conning_tower/models/feature/kancolle/repair_timer.dart';
+import 'package:conning_tower/models/net_log.dart';
 import 'package:conning_tower/models/perf_monitor.dart';
 import 'package:conning_tower/providers/game_stop_log.dart';
+import 'package:conning_tower/providers/net_log.dart';
 import 'package:conning_tower/utils/device_power.dart';
 import 'package:conning_tower/utils/toast.dart';
 import 'package:flutter/cupertino.dart';
@@ -14,7 +16,8 @@ String _time(DateTime t) =>
     '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}:${t.second.toString().padLeft(2, '0')}';
 
 /// 記録をテキストにする (コピーして貼り付けられるように)
-String perfReportText(PerfMonitor m, {List<GameStop> stops = const [], double? displayRate, DevicePower? powerNow}) {
+String perfReportText(PerfMonitor m,
+    {List<GameStop> stops = const [], double? displayRate, DevicePower? powerNow, NetLog? net}) {
   final lines = <String>[
     '計測開始 ${m.since == null ? '-' : _time(m.since!)}',
     if (powerNow != null) 'コピーしたとき ${powerNow.label}',
@@ -41,6 +44,7 @@ String perfReportText(PerfMonitor m, {List<GameStop> stops = const [], double? d
       for (var i = 0; i < m.gameSamples.length; i += 4)
         m.gameSamples.skip(i).take(4).map(gameSampleText).join('・'),
     ],
+    if (net != null && !net.isEmpty) ...netReportLines(net),
     '[重かった通信] 回数・読み込み 平均/最大・作り直し 平均/最大 (ms)',
     for (final s in m.slowestApis.take(15)) ...[
       '${s.path} ${s.count}回 読込 ${_ms(s.parseTotal ~/ s.count)}/${_ms(s.parseMax)} 作直 ${_ms(s.buildTotal ~/ s.count)}/${_ms(s.buildMax)}',
@@ -86,6 +90,64 @@ String gameStopSummary(List<GameStop> stops) {
     if (background > 0) repairText('(うちアプリが裏 $background回)', '(in background $background)'),
   ].join(repairText('・', ', '));
 }
+
+String _sec(num ms) => (ms / 1000).toStringAsFixed(2);
+
+String _mb(int bytes) => '${(bytes / (1024 * 1024)).toStringAsFixed(1)}MB';
+
+/// サーバーの返事待ち: 平均 0.31秒・最大 4.20秒 (1234回)
+String netTimesText(NetTimes t) => repairText('平均 ${_sec(t.average)}秒・最大 ${_sec(t.max)}秒 (${t.count}回)',
+    'avg ${_sec(t.average)} s, max ${_sec(t.max)} s (${t.count})');
+
+/// ほかの通信と重なっていたかでの比べ
+String netOverlapText(NetLog n) => [
+      if (n.alone.count > 0) repairText('ほかの通信なし ${netTimesText(n.alone)}', 'Alone ${netTimesText(n.alone)}'),
+      if (n.withBrowser.count > 0)
+        repairText('漫画を表示中 ${netTimesText(n.withBrowser)}', 'Manga shown ${netTimesText(n.withBrowser)}'),
+      if (n.withApp.count > 0)
+        repairText('アプリの通信と同時 ${netTimesText(n.withApp)}', 'App loading ${netTimesText(n.withApp)}'),
+    ].join('\n');
+
+/// 画像などを端末に残っていたもので済ませた割合と、読み込んだ量
+String netAssetsText(NetLog n) {
+  final all = n.cached + n.got;
+  return [
+    if (all > 0)
+      repairText('端末に残っていた ${n.cached}個 (${(n.cached / all * 100).round()}%)', 'From the device ${n.cached} (${(n.cached / all * 100).round()}%)'),
+    repairText('読み込んだ ${n.got}個 ${_mb(n.bytes)}', 'Downloaded ${n.got}, ${_mb(n.bytes)}'),
+    repairText('うち取り直し ${n.again}個 ${_mb(n.againBytes)} (同じ画面のあいだ ${n.againSame}個)',
+        'Again ${n.again}, ${_mb(n.againBytes)} (${n.againSame} without reloading)'),
+  ].join('\n');
+}
+
+String netSlowApiText(NetSlowApi s) =>
+    '${_date(s.at)} ${s.path} ${repairText('全体 ${_sec(s.whole)}秒・返事待ち ${_sec(s.wait)}秒', '${_sec(s.whole)} s, wait ${_sec(s.wait)} s')}'
+    '${s.browser ? repairText(' 漫画を表示中', ' manga shown') : ''}${s.app ? repairText(' アプリの通信と同時', ' app loading') : ''}';
+
+String netSlowAssetText(NetSlowAsset s) =>
+    '${_date(s.at)} ${s.path} ${(s.bytes / 1024).round()}KB ${repairText('${_sec(s.ms)}秒', '${_sec(s.ms)} s')}';
+
+/// 1日分 (2027-01-06 返事待ち 平均…・2秒以上 3回・端末 5200個・読み込み 120個 8.1MB)
+String netDayText(String day, NetDay d) =>
+    '$day 返事待ち ${netTimesText(d.wait)}・2秒以上 ${d.slow}回・端末 ${d.cached}個・読み込み ${d.got}個 ${_mb(d.bytes)}';
+
+/// コピーする文の、ゲームの通信の部分
+List<String> netReportLines(NetLog n) => [
+      '[ゲームの通信] ${n.since == null ? '' : '${_date(n.since!)} から'}',
+      '返事待ち ${netTimesText(n.wait)}・2秒以上かかった通信 ${n.slow}回',
+      if (n.wait.count > 0) netOverlapText(n),
+      netAssetsText(n),
+      '端末に残っていたもの 平均 ${(n.cached == 0 ? 0 : n.cachedMs / n.cached).round()}ms・1秒以上 ${n.cachedSlow}個'
+          ' / 読み込んだもの 平均 ${(n.got == 0 ? 0 : n.gotMs / n.got).round()}ms',
+      '大きさ不明 ${n.unknown}個・アプリが裏で除いた ${n.skipped}個',
+      for (final e in n.days.entries) netDayText(e.key, e.value),
+      '[待ち時間の合計が長い通信] 返事待ち / 全体の平均',
+      for (final e in n.longestApis.take(15)) '${e.key} ${netTimesText(e.value.wait)} / ${_sec(e.value.whole.average)}秒',
+      if (n.slowApis.isNotEmpty) '[2秒以上かかった通信]',
+      for (final s in n.slowApis.reversed) netSlowApiText(s),
+      if (n.slowAssets.isNotEmpty) '[1秒以上かかった画像など]',
+      for (final s in n.slowAssets.reversed) netSlowAssetText(s),
+    ];
 
 String _size(Size s) => '${s.width.round()}×${s.height.round()}';
 
@@ -223,15 +285,17 @@ class _ThrottledListenableBuilderState extends State<ThrottledListenableBuilder>
 
 /// 設定 → 動作の重さ: ゲームのデータの処理と画面の作り直しにかかった時間
 class PerfPage extends StatelessWidget {
-  const PerfPage({super.key, this.monitor, this.stopLog});
+  const PerfPage({super.key, this.monitor, this.stopLog, this.net});
 
   final PerfMonitor? monitor;
   final GameStopLog? stopLog;
+  final NetLog? net;
 
   @override
   Widget build(BuildContext context) {
     final m = monitor ?? PerfMonitor.instance;
     final log = stopLog ?? gameStopLog;
+    final net = this.net ?? netLog;
     final displayRate = View.of(context).display.refreshRate;
     final secondary = TextStyle(fontSize: 12, color: CupertinoColors.secondaryLabel.resolveFrom(context));
     return CupertinoPageScaffold(
@@ -245,7 +309,7 @@ class PerfPage extends StatelessWidget {
             onPressed: () async {
               final power = await (m.powerProbe?.call() ?? Future<DevicePower?>.value());
               await Clipboard.setData(
-                  ClipboardData(text: perfReportText(m, stops: log.stops, displayRate: displayRate, powerNow: power)));
+                  ClipboardData(text: perfReportText(m, stops: log.stops, displayRate: displayRate, powerNow: power, net: net)));
               Toast.showSuccess(title: repairText('コピーしました', 'Copied'));
             },
           ),
@@ -260,7 +324,7 @@ class PerfPage extends StatelessWidget {
         // 記録は描き直すたびに増えるので、表示の更新は1秒に1回まで
         // (毎回更新すると、その描き直しがまた記録されて、開いている間ずっと描き直し続けていた)
         child: ThrottledListenableBuilder(
-          listenable: Listenable.merge([m.revision, log.revision]),
+          listenable: Listenable.merge([m.revision, log.revision, net.revision]),
           builder: (context) {
             final apis = m.slowestApis.take(15).toList();
             final rate = m.frames == 0 ? 0 : m.slowFrameCount / m.frames * 100;
@@ -344,6 +408,48 @@ class PerfPage extends StatelessWidget {
                               minSize: 28,
                               onPressed: log.clear,
                               child: Text(repairText('消す', 'Clear'), style: const TextStyle(fontSize: 14)),
+                            ),
+                    ),
+                  ],
+                ),
+                CupertinoListSection.insetGrouped(
+                  header: Text(repairText('ゲームの通信', 'Game network')),
+                  footer: Text(
+                    repairText(
+                        '返事待ち = ゲームがサーバーに送ってから、返事が届き始めるまで。画像などは、端末に残っていたものを使えれば速く、取り直すと回線の影響を受けます。'
+                            '「取り直し」は、前にも読み込んだことがあるのに、もう一度読み込んだものです。'
+                            '遅かった通信などの一覧は「コピー」に入ります。アプリを閉じても残ります (「リセット」では消えません)',
+                        'Wait = from sending a request until the server starts answering. Kept after closing the app; details are in Copy.'),
+                    style: secondary,
+                  ),
+                  children: [
+                    CupertinoListTile(
+                      title: Text(repairText('サーバーの返事待ち', 'Server wait')),
+                      subtitle: net.wait.count == 0
+                          ? null
+                          : Text('${netTimesText(net.wait)}\n${netOverlapText(net)}', maxLines: 8),
+                    ),
+                    CupertinoListTile(
+                      title: Text(repairText('2秒以上かかった通信', 'Took 2 s or more')),
+                      subtitle: net.slowApis.isEmpty
+                          ? null
+                          : Text([for (final s in net.slowApis.reversed.take(3)) netSlowApiText(s)].join('\n'), maxLines: 9),
+                      additionalInfo: Text('${net.slow}'),
+                    ),
+                    CupertinoListTile(
+                      title: Text(repairText('画像・音など', 'Images and sounds')),
+                      subtitle: net.cached + net.got == 0 ? null : Text(netAssetsText(net), maxLines: 6),
+                    ),
+                    CupertinoListTile(
+                      title: Text(repairText('計測開始', 'Since')),
+                      additionalInfo: net.since == null ? null : Text(_date(net.since!)),
+                      trailing: net.isEmpty
+                          ? null
+                          : CupertinoButton(
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              minSize: 28,
+                              onPressed: net.clear,
+                              child: Text(repairText('通信の記録を消す', 'Clear'), style: const TextStyle(fontSize: 14)),
                             ),
                     ),
                   ],

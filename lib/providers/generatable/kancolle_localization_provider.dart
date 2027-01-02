@@ -8,7 +8,7 @@ import 'package:conning_tower/models/data/l10n/kancolle_localization.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:http/http.dart' as http;
+import 'package:conning_tower/providers/net_log.dart';
 
 import '../../constants.dart';
 import '../../helper.dart';
@@ -49,7 +49,7 @@ class KancolleLocalization extends _$KancolleLocalization {
 
   Future<String> fetchDataVersion() async {
     try {
-      final res = await http.get(Uri.parse(kOoyodoDataVersion));
+      final res = await trackedGet(Uri.parse(kOoyodoDataVersion));
       return jsonDecode(res.body)['version'] as String;
     } catch (e) {
       return '';
@@ -130,17 +130,17 @@ class KancolleLocalization extends _$KancolleLocalization {
   Future<KancolleLocalizationState> _fetchData(Locale locale) async {
     try {
       final slotItemResponse =
-      await http.get(Uri.parse(kSlotItemLocalizationUrl));
+      await trackedGet(Uri.parse(kSlotItemLocalizationUrl));
       final slotItemJson = jsonDecode(slotItemResponse.body);
       _saveLocalData(slotItemLocalFile, slotItemJson);
 
       final useItemInImproveResponse =
-      await http.get(Uri.parse(kUseItemInImproveLocalizationUrl));
+      await trackedGet(Uri.parse(kUseItemInImproveLocalizationUrl));
       final useItemInImproveJson = jsonDecode(useItemInImproveResponse.body);
       _saveLocalData(useItemInImproveLocalFile, useItemInImproveJson);
 
       final equipmentTypeWithoutIdResponse =
-      await http.get(Uri.parse(kEquipmentTypeLocalizationUrl));
+      await trackedGet(Uri.parse(kEquipmentTypeLocalizationUrl));
       final equipmentTypeWithoutIdJson =
       jsonDecode(equipmentTypeWithoutIdResponse.body);
       _saveLocalData(equipmentTypeWithoutIdLocalFile, equipmentTypeWithoutIdJson);
@@ -154,12 +154,12 @@ class KancolleLocalization extends _$KancolleLocalization {
   }
 
   Future<KancolleLocalizationData> fetchTranslate(String url) async {
-    final response = await http.get(Uri.parse(url));
+    final response = await trackedGet(Uri.parse(url));
     return KancolleLocalizationData.fromJson(jsonDecode(response.body));
   }
 
   Future<Map<int, QuestData>> fetchQuestData(String url) async {
-    final response = await http.get(Uri.parse(url));
+    final response = await trackedGet(Uri.parse(url));
     return {
       for (final quest in jsonDecode(response.body))
         quest['id']: QuestData.fromJson(quest)

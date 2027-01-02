@@ -16,6 +16,7 @@ import 'package:conning_tower/models/feature/kancolle/raw_data.dart';
 import 'package:conning_tower/pages/dashboard.dart';
 import 'package:conning_tower/pages/tasks_sheet.dart';
 import 'package:conning_tower/pages/webview.dart';
+import 'package:conning_tower/providers/net_log.dart';
 import 'package:conning_tower/providers/alert_provider.dart';
 import 'package:conning_tower/providers/generatable/device_provider.dart';
 import 'package:conning_tower/providers/generatable/kcwiki_data_provider.dart';
@@ -129,6 +130,7 @@ class HomePageState extends ConsumerState<HomePage> {
       onHide: () {
         KancolleData.flushQuestProgress();
         senkaStore.flush();
+        netLog.flush();
         _closeBrowserInBackground();
       },
       onShow: () {

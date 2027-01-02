@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:conning_tower/main.dart';
 import 'package:conning_tower/models/feature/kancolle/quest_eo_tracker.dart';
 import 'package:conning_tower/providers/kc3_quest_provider.dart';
-import 'package:http/http.dart' as http;
+import 'package:conning_tower/providers/net_log.dart';
 
 /// ElectronicObserver EN の任務トラッカーをネットから取得して端末に保存する (1日たったら取り直す)。
 /// 読み込めたら [kEoQuestDefinitions] に入り、組み込みの定義より優先して使われる
@@ -72,12 +72,12 @@ class EoQuestTrackerLoader {
   }
 
   static Future<void> _download() async {
-    final trackers = await http.get(Uri.parse(kEoQuestTrackersUrl)).timeout(_timeout);
+    final trackers = await trackedGet(Uri.parse(kEoQuestTrackersUrl)).timeout(_timeout);
     if (trackers.statusCode != 200) throw HttpException('QuestTrackers ${trackers.statusCode}');
     final trackersText = utf8.decode(trackers.bodyBytes);
     String? metadataText;
     try {
-      final metadata = await http.get(Uri.parse(kEoQuestsMetadataUrl)).timeout(_timeout);
+      final metadata = await trackedGet(Uri.parse(kEoQuestsMetadataUrl)).timeout(_timeout);
       if (metadata.statusCode == 200) metadataText = utf8.decode(metadata.bodyBytes);
     } catch (_) {}
 
